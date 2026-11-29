@@ -1,13 +1,15 @@
 """灰度显示窗的像素、Qt 控件及真实主窗回归。"""
 import hashlib
 import sys
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 import pytest
 from PIL import Image
-from qtpy import QtCore
+from qtpy import QtCore, QtWidgets
 
 from labelme.dlcv.widget.gray_window_dock import (
     GrayWindowDock, auto_window, window_to_uint8,
@@ -139,12 +141,11 @@ def test_default_histogram_zoom_focuses_window_without_limiting_controls(qtbot):
     assert reset_range[1] >= 65535
 
 
-@pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
-def test_histogram_counts_raw_pixels_and_caches_while_adjusting(qtbot, dtype):
+def test_histogram_counts_raw_pixels_and_caches_while_adjusting(qtbot):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
     dock.show()
-    raw = np.array([[0, 0, 10], [20, 20, 20]], dtype=dtype)
+    raw = np.array([[0, 0, 10], [20, 20, 20]], dtype=np.uint16)
     original = raw.copy()
     dock.set_image(raw)
     histogram = dock.histogram
@@ -165,11 +166,20 @@ def test_histogram_counts_raw_pixels_and_caches_while_adjusting(qtbot, dtype):
     assert histogram.edges is None
 
 
-@pytest.mark.parametrize("image", [None, np.zeros((3, 3, 3), dtype=np.uint8)],
-                         ids=["empty", "color"])
-def test_histogram_is_not_created_without_grayscale_image(qtbot, image):
-    from qtpy import QtWidgets
+@pytest.mark.parametrize("image", [None, np.zeros((3, 3), np.uint8),
+                                   np.zeros((3, 3, 3), np.uint8), np.zeros((3, 3, 3), np.uint16)],
+                         ids=["empty", "gray8", "rgb8", "rgb16"])
+def test_unsupported_image_has_no_display_adjustment(qtbot, image):
+    dock = GrayWindowDock()
+    qtbot.addWidget(dock)
+    assert dock.set_image(image) is None
+    assert dock.raw_image is None
+    assert dock.histogram is None
+    assert dock.info.text() == ""
+    assert not dock.controls.isEnabled()
 
+
+def test_unselected_tab_defers_histogram_import_until_opened(qtbot, monkeypatch):
     window = QtWidgets.QMainWindow()
     qtbot.addWidget(window)
     dock = GrayWindowDock()
@@ -177,51 +187,37 @@ def test_histogram_is_not_created_without_grayscale_image(qtbot, image):
     for panel in (dock, settings):
         window.addDockWidget(QtCore.Qt.RightDockWidgetArea, panel)
     window.tabifyDockWidget(dock, settings)
-    settings.raise_()
     window.show()
-    QtWidgets.QApplication.processEvents()
-    dock.set_image(image)
-    assert dock.histogram is None
-
+    settings.raise_()
+    qtbot.waitUntil(lambda: dock.visibleRegion().isEmpty() and not settings.visibleRegion().isEmpty())
+    first = np.array([[10, 12]], np.uint16)
+    second = np.array([[0, 30, 40]], np.uint16)
+    with monkeypatch.context() as imports:
+        # 即使前面的用例已加载绘图模块，也检查此处没有提前导入。
+        imports.setitem(sys.modules, "labelme.dlcv.widget.gray_histogram", None)
+        dock.set_image(first)
+        dock.set_image(second)
+        dock.minimum_spin.setValue(5)
+        dock.maximum_spin.setValue(35)
+        QtWidgets.QApplication.processEvents()
+        assert dock.histogram is None
+        np.testing.assert_array_equal(dock.display_image(), window_to_uint8(second, 5, 35))
     dock.raise_()
-    qtbot.waitUntil(lambda: not dock.visibleRegion().isEmpty())
-    assert dock.histogram is None
-    assert not dock.controls.isEnabled()
-
-    dock.set_image(np.array([[0, 32]], dtype=np.uint16))
-    assert dock.histogram.counts.sum() == 2
-
-
-@pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
-def test_hidden_grayscale_renders_only_the_latest_image_when_opened(qtbot, dtype):
-    dock = GrayWindowDock()
-    qtbot.addWidget(dock)
-    first = np.array([[10, 12]], dtype=dtype)
-    second = np.array([[0, 30, 40]], dtype=dtype)
-    dock.set_image(first)
-    dock.set_image(second)
-    dock.minimum_spin.setValue(5)
-    dock.maximum_spin.setValue(35)
-    np.testing.assert_array_equal(dock.display_image(), window_to_uint8(second, 5, 35))
-    assert dock.histogram is None
-    dock.show()
     qtbot.waitUntil(lambda: dock.histogram is not None)
-    assert dock.histogram.counts.sum() == second.size
-    np.testing.assert_array_equal(dock.histogram.source_image.image, second)
-    assert dock.histogram.window == (5, 35)
-    original_focus = auto_window(second) if dtype == np.uint16 else (0, 255)
-    visible_range = dock.histogram.item.getHistogramRange()
-    assert visible_range[1] >= original_focus[1]
+    histogram = dock.histogram
+    np.testing.assert_array_equal(histogram.source_image.image, second)
+    assert histogram.counts.sum() == second.size
+    assert histogram.window == (5, 35)
+    assert histogram.item.getHistogramRange()[1] >= auto_window(second)[1]
 
 
-@pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
-def test_visible_histogram_updates_on_grayscale_image_and_is_reused(qtbot, dtype):
+def test_visible_histogram_updates_on_grayscale_image_and_is_reused(qtbot):
     import pyqtgraph as pg
 
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
     dock.show()
-    image = np.array([[0, 0, 10], [20, 20, 20]], dtype=dtype)
+    image = np.array([[0, 0, 10], [20, 20, 20]], dtype=np.uint16)
 
     dock.set_image(image)
     histogram = dock.histogram
@@ -333,8 +329,6 @@ def test_dock_controls_and_image_switch(qtbot):
     assert dock.raw_image is None
     assert not dock.controls.isEnabled()
     assert not dock._timer.isActive()
-    dock.set_image(np.array([[0, 10, 255]], np.uint8))
-    assert dock.display_image().tolist() == [[0, 10, 255]]
 
 
 def test_nonlinear_selection_caches_and_keeps_algorithm_across_images(qtbot, monkeypatch):
@@ -384,11 +378,11 @@ def test_nonlinear_selection_caches_and_keeps_algorithm_across_images(qtbot, mon
     np.testing.assert_array_equal(raw, original)
 
     gray8 = np.array([[0, 10, 255]], np.uint8)
-    np.testing.assert_array_equal(dock.set_image(gray8), gray8)
+    assert dock.set_image(gray8) is None
     assert not dock.algorithm_combo.isEnabled()
     assert dock.algorithm_combo.currentText() == "默认"
-    assert dock.minimum_spin.isEnabled()
-    assert dock.histogram.item.region.isVisible()
+    assert not dock.controls.isEnabled()
+    assert not dock.histogram.item.region.isVisible()
     assert dock.set_image(np.zeros((32, 32, 3), np.uint8)) is None
     assert not dock.controls.isEnabled()
     assert len(calls) == 2
@@ -442,6 +436,109 @@ def test_nonlinear_error_reports_default_and_closes_processor(qtbot, monkeypatch
 
 
 @pytest.mark.gui
+def test_real_window_switches_gray_panel_and_preserves_8bit_canvas(qtbot, monkeypatch, tmp_path):
+    from labelme.config import get_config
+    from labelme.dlcv.app import MainWindow
+    from labelme.dlcv.store import STORE
+
+    monkeypatch.setattr(sys, "argv", ["pytest"])
+    monkeypatch.setattr(STORE, "brightness_contrast_values", (1.0, 1.0))
+    gray8 = np.array([[0, 17, 128], [255, 92, 33]], np.uint8)
+    color = np.stack([gray8, 255 - gray8, gray8 // 2], axis=2)
+    first = gray8.astype(np.uint16) + 2000
+    latest = first + 10000
+    for name, data in (("gray.png", gray8), ("color.png", color),
+                       ("first.tif", first), ("latest.tif", latest)):
+        Image.fromarray(data).save(tmp_path / name)
+
+    def open_image(name):
+        assert window.loadFile(str(tmp_path / name)) is not False
+        QtWidgets.QApplication.processEvents()
+
+    def check_canvas(rgb):
+        image = window.canvas.pixmap.toImage()
+        assert image.size() == QtCore.QSize(rgb.shape[1], rgb.shape[0])
+        pixels = [[image.pixelColor(x, y).getRgb()[:3] for x in range(image.width())]
+                  for y in range(image.height())]
+        np.testing.assert_array_equal(pixels, rgb)
+
+    gray_rgb = np.repeat(gray8[:, :, None], 3, axis=2)
+    with monkeypatch.context() as imports:
+        imports.setitem(sys.modules, "labelme.dlcv.widget.gray_histogram", None)
+        window = MainWindow(config=get_config())
+        qtbot.addWidget(window)
+        window.show()
+        QtWidgets.QApplication.processEvents()
+        assert window.gray_window_dock is None
+        for name, rgb in (("gray.png", gray_rgb), ("color.png", color)):
+            open_image(name)
+            assert window.gray_window_dock is None
+            check_canvas(rgb)
+
+    open_image("first.tif")
+    dock = window.gray_window_dock
+    assert isinstance(dock, GrayWindowDock)
+    assert dock in window.tabifiedDockWidgets(window.setting_dock)
+    for ordinary in ("gray.png", "color.png", None):
+        if ordinary is None:
+            window.closeFile()
+            QtWidgets.QApplication.processEvents()
+        else:
+            open_image(ordinary)
+            check_canvas(gray_rgb if ordinary == "gray.png" else color)
+        assert window.gray_window_dock is dock and dock.isHidden()
+        assert dock.raw_image is None and dock.info.text() == ""
+        if dock.histogram is not None:
+            assert dock.histogram.source_image.image is None and dock.histogram.counts is None
+        open_image("latest.tif")
+        assert window.gray_window_dock is dock and not dock.isHidden()
+        dock.raise_()
+        qtbot.waitUntil(lambda: dock.histogram is not None)
+        np.testing.assert_array_equal(dock.histogram.source_image.image, latest)
+
+
+@pytest.mark.gui
+def test_next_uint16_image_keeps_selected_tab_and_defers_histogram(qtbot, monkeypatch, tmp_path):
+    from labelme.config import get_config
+    from labelme.dlcv.app import MainWindow
+
+    monkeypatch.setattr(sys, "argv", ["pytest"])
+    raw = np.arange(24, dtype=np.uint16).reshape(4, 6)
+    images = [raw + offset for offset in (1000, 2000, 3000)]
+    paths = [tmp_path / f"{index}.tif" for index in range(len(images))]
+    for path, image in zip(paths, images):
+        Image.fromarray(image).save(path)
+    window = MainWindow(config=get_config())
+    qtbot.addWidget(window)
+    window.show()
+    window.importDirImages(str(tmp_path), restore=False)
+    window.fileListWidget.select_file_path(str(paths[0]))
+    qtbot.waitUntil(lambda: window.gray_window_dock is not None)
+    dock = window.gray_window_dock
+    dock.raise_()
+    qtbot.waitUntil(lambda: dock.histogram is not None)
+    histogram = dock.histogram
+    np.testing.assert_array_equal(histogram.source_image.image, images[0])
+
+    window.setting_dock.raise_()
+    qtbot.waitUntil(lambda: dock.visibleRegion().isEmpty())
+    with patch.object(histogram, "set_image", wraps=histogram.set_image) as update:
+        for path, image in zip(paths[1:], images[1:]):
+            window.openNextImg()
+            qtbot.waitUntil(lambda: Path(window.filename or "") == path)
+            QtWidgets.QApplication.processEvents()
+            assert not dock.isHidden() and dock.visibleRegion().isEmpty()
+            assert not window.setting_dock.visibleRegion().isEmpty()
+            np.testing.assert_array_equal(dock.raw_image, image)
+            assert all(call.args[0] is None for call in update.call_args_list)
+        dock.raise_()
+        qtbot.waitUntil(lambda: np.array_equal(histogram.source_image.image, images[-1]))
+        rendered = [call.args[0] for call in update.call_args_list if call.args[0] is not None]
+        assert len(rendered) == 1
+        np.testing.assert_array_equal(rendered[0], images[-1])
+
+
+@pytest.mark.gui
 @pytest.mark.parametrize("nonlinear", [False, True])
 def test_real_window_preserves_annotations_view_and_raw_tiff(qtbot, monkeypatch, tmp_path, nonlinear):
     if nonlinear:
@@ -464,8 +561,14 @@ def test_real_window_preserves_annotations_view_and_raw_tiff(qtbot, monkeypatch,
     qtbot.addWidget(window)
     try:
         assert window.loadFile(str(path)) is not False
+        assert window.gray_window_dock is None
+        assert window.canvas.pixmap.size() == QtCore.QSize(256, 256)
+        preview = window.canvas.pixmap.toImage()
+        assert preview.pixelColor(0, 0).red() == 0
+        assert preview.pixelColor(255, 255).red() == 255
+        window.show()
+        qtbot.waitUntil(lambda: window.gray_window_dock is not None)
         dock = window.gray_window_dock
-        from qtpy import QtWidgets
 
         assert not dock.features() & QtWidgets.QDockWidget.DockWidgetClosable
         assert dock.features() & QtWidgets.QDockWidget.DockWidgetMovable
