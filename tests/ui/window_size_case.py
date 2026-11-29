@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 from qtpy import QtCore, QtGui, QtWidgets
+from PIL import Image
 
 from labelme import __appname__
 from labelme.config import get_config
@@ -22,13 +23,19 @@ def main():
     parser.add_argument("filename", type=Path)
     parser.add_argument("--result", type=Path, required=True)
     parser.add_argument("--saved-size", nargs=2, type=int)
+    parser.add_argument("--expect-size", nargs=2, type=int)
+    parser.add_argument("--gray-panel", action="store_true")
     options = parser.parse_args()
     options.filename = options.filename.resolve(strict=True)
     options.result = options.result.resolve()
     with tempfile.TemporaryDirectory(prefix="labelme-window-", dir=Path.cwd()) as temporary, chdir(temporary):
         runtime = Path(temporary)
         copied = runtime / options.filename.name
-        shutil.copy2(options.filename, copied)
+        if options.gray_panel:
+            with Image.open(options.filename) as image:
+                image.convert("L").save(copied)
+        else:
+            shutil.copy2(options.filename, copied)
         settings = QtCore.QSettings(str(runtime / "labelme-labelme.ini"),
                                    QtCore.QSettings.IniFormat)
         if options.saved_size:
@@ -63,15 +70,34 @@ def main():
         win = MainWindow(config=config)
         win.show()
         win.loadFile(copied.name)
+        if options.gray_panel:
+            win.gray_window_dock.raise_()
+            QtCore.QTimer.singleShot(500, lambda: win.gray_window_dock.widget().ensureWidgetVisible(
+                win.gray_window_dock.reset_button))
 
         def record():
             assert not win.image.isNull()
+            if options.expect_size:
+                assert win.size() == QtCore.QSize(*options.expect_size), win.size()
+            if options.gray_panel:
+                viewport = win.gray_window_dock.widget().viewport()
+                for button in (win.gray_window_dock.auto_button, win.gray_window_dock.reset_button):
+                    button_rect = QtCore.QRect(button.mapTo(viewport, QtCore.QPoint()), button.size())
+                    assert viewport.rect().contains(button_rect)
             result = {
                 "window": [win.width(), win.height()],
                 "frame": win.frameGeometry().getRect(),
                 "available": win.screen().availableGeometry().getRect(),
                 "canvas_viewport": [win.canvas.parentWidget().width(),
                                     win.canvas.parentWidget().height()],
+                "minimum": [win.minimumWidth(), win.minimumHeight()],
+                "docks": [{"title": dock.windowTitle(),
+                           "height": dock.height(),
+                           "minimum_hint": dock.minimumSizeHint().height(),
+                           "content_minimum": dock.widget().minimumHeight(),
+                           "content_hint": dock.widget().minimumSizeHint().height()}
+                          for dock in win.findChildren(QtWidgets.QDockWidget)
+                          if dock.widget() is not None],
             }
             options.result.write_text(json.dumps(result, indent=2), encoding="utf-8")
 

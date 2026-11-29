@@ -13,7 +13,8 @@ def ensure_window_in_screen(window: QtWidgets.QMainWindow):
     bounds = available.adjusted(24, 48, -24, -24)
     preferred = QtCore.QSize(min(1440, int(available.width() * 0.9)),
                             min(900, int(available.height() * 0.9)))
-    window.resize(window.size().expandedTo(preferred).boundedTo(bounds.size()))
+    size = preferred if window.width() < preferred.width() else window.size().expandedTo(preferred)
+    window.resize(size.boundedTo(bounds.size()))
     window.move(
         max(bounds.left(), min(window.x(), bounds.right() - window.width() + 1)),
         max(bounds.top(), min(window.y(), bounds.bottom() - window.height() + 1)),

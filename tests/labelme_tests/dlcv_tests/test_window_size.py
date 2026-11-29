@@ -75,6 +75,15 @@ def test_larger_window_keeps_its_size_within_screen(monkeypatch):
     assert window.size() == QtCore.QSize(1700, 950), "原窗口大于推荐尺寸时应保留原尺寸"
 
 
+def test_narrow_tall_window_returns_to_preferred_proportions(monkeypatch):
+    set_screens(monkeypatch, selected=ScreenStub(QtCore.QRect(0, 0, 1920, 1080)))
+    window = WindowStub(QtCore.QSize(800, 1000))
+
+    ensure_window_in_screen(window)
+
+    assert window.size() == QtCore.QSize(1440, 900)
+
+
 def test_small_screen_limits_window_size(monkeypatch):
     set_screens(monkeypatch, selected=ScreenStub(QtCore.QRect(0, 0, 400, 300)))
     window = WindowStub(QtCore.QSize(1000, 700))
