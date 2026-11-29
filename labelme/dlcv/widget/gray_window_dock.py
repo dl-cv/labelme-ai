@@ -60,6 +60,8 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         super().__init__("灰度显示调整", parent)
         self.setObjectName("gray_window_dock")
         self.raw_image = None
+        self.nonlinear_selected = False
+        self.nonlinear_result = None
         self._window = (0, 1)
         self._slider_range = (0, 65535)
         self._timer = QtCore.QTimer(self)
@@ -81,8 +83,12 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         self.controls = QtWidgets.QWidget()
         controls_layout = QtWidgets.QVBoxLayout(self.controls)
         controls_layout.setContentsMargins(0, 0, 0, 0)
-        self.minimum_spin, self.minimum_slider = self._add_row(controls_layout, "最小值（黑场）")
-        self.maximum_spin, self.maximum_slider = self._add_row(controls_layout, "最大值（白场）")
+        self.window_controls = QtWidgets.QWidget()
+        window_layout = QtWidgets.QVBoxLayout(self.window_controls)
+        window_layout.setContentsMargins(0, 0, 0, 0)
+        self.minimum_spin, self.minimum_slider = self._add_row(window_layout, "最小值（黑场）")
+        self.maximum_spin, self.maximum_slider = self._add_row(window_layout, "最大值（白场）")
+        controls_layout.addWidget(self.window_controls)
         self.minimum_spin.valueChanged.connect(self._minimum_changed)
         self.maximum_spin.valueChanged.connect(self._maximum_changed)
         buttons = QtWidgets.QHBoxLayout()
@@ -93,6 +99,19 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         buttons.addWidget(self.auto_button)
         buttons.addWidget(self.reset_button)
         controls_layout.addLayout(buttons)
+        algorithm_row = QtWidgets.QHBoxLayout()
+        algorithm_row.addWidget(QtWidgets.QLabel("选择算法"))
+        self.algorithm_combo = QtWidgets.QComboBox()
+        self.algorithm_combo.addItems(("默认", "非线性"))
+        self.algorithm_combo.currentIndexChanged.connect(self.select_algorithm)
+        algorithm_row.addWidget(self.algorithm_combo, 1)
+        controls_layout.addLayout(algorithm_row)
+        self.algorithm_error = QtWidgets.QLabel()
+        self.algorithm_error.setTextFormat(QtCore.Qt.PlainText)
+        self.algorithm_error.setWordWrap(True)
+        controls_layout.addWidget(self.algorithm_error)
+        self.histogram_tooltip = self.histogram.toolTip()
+        self.gradient_tooltip = self.histogram.item.gradient.toolTip()
         layout.addWidget(self.controls)
         layout.addStretch()
         self.setWidget(panel)
@@ -115,6 +134,8 @@ class GrayWindowDock(QtWidgets.QDockWidget):
 
     def set_image(self, image):
         self._timer.stop()
+        self.nonlinear_result = None
+        self.algorithm_error.hide()
         supported = (image is not None and image.ndim == 2
                      and image.dtype in (np.dtype("uint8"), np.dtype("uint16")))
         self.raw_image = image if supported else None
@@ -122,6 +143,7 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         self.controls.setEnabled(supported)
         if not supported:
             self.info.setText("打开 8 位或 16 位灰度图后可调整原始灰度显示范围。")
+            self.update_algorithm_controls()
             return None
         self.info.setText(f"{image.dtype.itemsize * 8} 位灰度 · 原始范围：{image.min()}～{image.max()}")
         ceiling = int(np.iinfo(image.dtype).max)
@@ -135,7 +157,59 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         self._reset_slider_range(low, high)
         self._set_window(low, high, emit=False)
         self.histogram.focus_window(low, high)
+        if self.nonlinear_selected and self.supports_nonlinear():
+            self.process_nonlinear()
+        self.update_algorithm_controls()
         return self.display_image()
+
+    def supports_nonlinear(self):
+        return self.raw_image is not None and self.raw_image.dtype == np.uint16
+
+    def update_algorithm_controls(self):
+        supported = self.supports_nonlinear()
+        active = supported and self.nonlinear_selected
+        blocker = QtCore.QSignalBlocker(self.algorithm_combo)
+        self.algorithm_combo.setCurrentIndex(int(active))
+        del blocker
+        self.algorithm_combo.setEnabled(supported)
+        self.window_controls.setEnabled(not active)
+        self.histogram.item.region.setMovable(not active)
+        self.histogram.item.region.setVisible(self.raw_image is not None and not active)
+        self.histogram.setToolTip("原图全部像素的线性直方图。" if active else self.histogram_tooltip)
+        self.histogram.item.gradient.setToolTip("固定黑白灰度。" if active else self.gradient_tooltip)
+
+    def select_algorithm(self, index):
+        if not self.supports_nonlinear():
+            return
+        self._timer.stop()
+        self.algorithm_error.hide()
+        self.nonlinear_selected = index == 1
+        if self.nonlinear_selected and self.nonlinear_result is None:
+            self.process_nonlinear()
+        self.update_algorithm_controls()
+        self._emit_image()
+
+    def process_nonlinear(self):
+        try:
+            from dlcv_core.image.nonlinear import NonlinearPreprocessor
+        except ImportError:
+            reason = "当前 dlcv_core 不支持非线性处理，请更新 dlcv_core。"
+        else:
+            try:
+                processor = NonlinearPreprocessor(background_value=40000, workers=8)
+                try:
+                    result = processor(self.raw_image)
+                finally:
+                    processor.close()
+            except Exception as error:
+                reason = f"非线性处理失败：{error}。"
+            else:
+                self.nonlinear_result = result
+                return
+        self.nonlinear_result = None
+        self.nonlinear_selected = False
+        self.algorithm_error.setText(reason + "已恢复默认算法。")
+        self.algorithm_error.show()
 
     def _reset_slider_range(self, low, high):
         # 自动窗只决定初始黑白场，不能限制可调范围。
@@ -196,6 +270,8 @@ class GrayWindowDock(QtWidgets.QDockWidget):
     def display_image(self):
         if self.raw_image is None:
             return None
+        if self.nonlinear_selected and self.nonlinear_result is not None:
+            return self.nonlinear_result
         return window_to_uint8(self.raw_image, self.minimum_spin.value(), self.maximum_spin.value())
 
     def _emit_image(self):
@@ -204,7 +280,11 @@ class GrayWindowDock(QtWidgets.QDockWidget):
             self.imageChanged.emit(image)
 
     def auto_adjust(self):
-        if self.raw_image is not None:
+        if self.nonlinear_selected and self.supports_nonlinear():
+            self.process_nonlinear()
+            self.update_algorithm_controls()
+            self._emit_image()
+        elif self.raw_image is not None:
             low, high = auto_window(self.raw_image)
             self._reset_slider_range(low, high)
             self._set_window(low, high)
@@ -212,6 +292,10 @@ class GrayWindowDock(QtWidgets.QDockWidget):
 
     def reset_window(self):
         if self.raw_image is not None:
+            if self.supports_nonlinear():
+                self.nonlinear_selected = False
+                self.algorithm_error.hide()
+                self.update_algorithm_controls()
             ceiling = int(np.iinfo(self.raw_image.dtype).max)
             self._slider_range = (0, ceiling)
             self._set_window(0, ceiling)
