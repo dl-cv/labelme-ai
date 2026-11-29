@@ -15,6 +15,7 @@ a = Analysis(
     pathex=['labelme'],
     binaries=[],
     datas=[
+        ('labelme/config/default_config.yaml', 'labelme/config'),
         ('labelme/icons/*', 'labelme/icons'),
         ('labelme/translate/*.qm', 'translate'),
         (
