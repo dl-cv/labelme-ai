@@ -905,8 +905,6 @@ class MainWindow(QtWidgets.QMainWindow):
         # self.restoreGeometry(settings['window/geometry']
         self.restoreState(state)
 
-        # Populate the File menu dynamically.
-        self.updateFileMenu()
         # Since loading the file may take some time,
         # make sure it runs in the background.
         if self.filename is not None:

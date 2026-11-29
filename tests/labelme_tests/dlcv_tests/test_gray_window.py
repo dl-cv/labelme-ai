@@ -184,8 +184,12 @@ def test_histogram_is_not_created_without_grayscale_image(qtbot, image):
     assert dock.histogram is None
 
     dock.raise_()
-    qtbot.waitUntil(lambda: dock.histogram is not None)
+    qtbot.waitUntil(lambda: not dock.visibleRegion().isEmpty())
+    assert dock.histogram is None
     assert not dock.controls.isEnabled()
+
+    dock.set_image(np.array([[0, 32]], dtype=np.uint16))
+    assert dock.histogram.counts.sum() == 2
 
 
 @pytest.mark.parametrize("dtype", [np.uint8, np.uint16])

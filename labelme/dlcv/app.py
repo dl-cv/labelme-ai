@@ -2199,9 +2199,9 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
                 if Path(path_dir).is_dir() and Path(path_dir).exists():
                     self.importDirImages(path_dir)
             elif (
-                self.lastOpenDir
+                sys.argv[0].endswith(".py")
+                and self.lastOpenDir
                 and Path(self.lastOpenDir).exists()
-                and sys.argv[0].endswith(".py")
             ):  # 默认打开上次文件夹
                 self.importDirImages(self.lastOpenDir)
 

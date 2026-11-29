@@ -122,12 +122,12 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         self.visibilityChanged.connect(self.prepare_histogram_if_visible)
 
     def prepare_histogram_if_visible(self, visible):
-        if visible and not self.visibleRegion().isEmpty():
+        if self.raw_image is not None and visible and not self.visibleRegion().isEmpty():
             self.prepare_histogram()
 
     def prepare_histogram(self):
         if self.histogram is None:
-            # 配色菜单会加载 Matplotlib，默认设置页和普通彩色图都用不到它。
+            # 即使上次把面板留在前台，也等有灰度数据时再加载绘图控件。
             from labelme.dlcv.widget.gray_histogram import GrayHistogram
 
             self.histogram = GrayHistogram()
@@ -182,6 +182,8 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         self._reset_slider_range(low, high)
         self._set_window(low, high, emit=False)
         self.focus_histogram(low, high)
+        if self.histogram is None:
+            self.prepare_histogram_if_visible(self.isVisible())
         if self.nonlinear_selected and self.supports_nonlinear():
             self.process_nonlinear()
         self.update_algorithm_controls()
