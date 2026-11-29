@@ -1,6 +1,5 @@
 import sys
 
-import cv2
 from qtpy import QtWidgets, QtGui, QtCore
 
 from labelme.dlcv.dlcv_translator import dlcv_tr

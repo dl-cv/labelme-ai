@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 
+import numpy as np
 from qtpy import QtCore, QtGui, QtWidgets
 from PIL import Image
 
@@ -32,10 +33,11 @@ def main():
     options.result = options.result.resolve()
     with tempfile.TemporaryDirectory(prefix="labelme-window-", dir=Path.cwd()) as temporary, chdir(temporary):
         runtime = Path(temporary)
-        copied = runtime / options.filename.name
+        copied = runtime / ("window_size_case.tif" if options.gray_panel else options.filename.name)
         if options.gray_panel:
             with Image.open(options.filename) as image:
-                image.convert("L").save(copied)
+                gray = np.asarray(image.convert("L"), dtype=np.uint16) * 257
+                Image.fromarray(gray).save(copied, format="TIFF")
         else:
             shutil.copy2(options.filename, copied)
         settings = QtCore.QSettings(str(runtime / "labelme-labelme.ini"),
@@ -72,6 +74,9 @@ def main():
         config["auto_save"] = False
         win = MainWindow(config=config)
         win.show()
+        app.processEvents()
+        if options.gray_panel:
+            assert win.gray_window_dock is None
         win.loadFile(copied.name)
         if options.gray_panel:
             win.gray_window_dock.raise_()
@@ -96,7 +101,14 @@ def main():
             win.settings.sync()
             win = MainWindow(config=config)
             win.show()
+            app.processEvents()
+            if options.gray_panel:
+                assert win.gray_window_dock is None
             win.loadFile(copied.name)
+            if options.gray_panel:
+                win.gray_window_dock.raise_()
+                QtCore.QTimer.singleShot(500, lambda: win.gray_window_dock.widget().ensureWidgetVisible(
+                    win.gray_window_dock.reset_button))
             win.setWindowTitle(win.windowTitle() + " · 窗口记忆验证")
 
         if options.remember_size:

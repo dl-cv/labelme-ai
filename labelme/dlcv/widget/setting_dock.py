@@ -44,7 +44,6 @@ class SettingDock(QtWidgets.QDockWidget):
         self._selectAiModelComboBox = None
 
         self._init_parameter_tree()
-        self._init_ai_model_combo()
         self._assemble_ui()
 
     # region properties

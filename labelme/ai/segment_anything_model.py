@@ -2,7 +2,6 @@ import collections
 import threading
 
 import numpy as np
-import skimage
 
 from labelme.logger import logger
 from labelme.ai import _utils
@@ -159,8 +158,10 @@ def _compute_mask_from_points(
     mask = masks[0, 0]  # (1, 1, H, W) -> (H, W)
     mask = mask > 0.0
 
+    from skimage.morphology import remove_small_objects
+
     MIN_SIZE_RATIO = 0.05
-    skimage.morphology.remove_small_objects(
+    remove_small_objects(
         mask, min_size=mask.sum() * MIN_SIZE_RATIO, out=mask
     )
 

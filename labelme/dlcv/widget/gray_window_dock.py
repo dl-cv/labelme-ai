@@ -3,8 +3,6 @@
 import numpy as np
 from qtpy import QtCore, QtWidgets
 
-from labelme.dlcv.widget.gray_histogram import GrayHistogram
-
 
 def auto_window(image):
     """优先拉伸紧凑的工件主峰；没有明显主峰时使用前景百分位。"""
@@ -57,6 +55,8 @@ class GrayWindowDock(QtWidgets.QDockWidget):
     imageChanged = QtCore.Signal(object)
 
     def __init__(self, parent=None):
+        from labelme.dlcv.widget.gray_histogram import GrayHistogram
+
         super().__init__("灰度显示调整", parent)
         self.setObjectName("gray_window_dock")
         self.raw_image = None
@@ -121,6 +121,16 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         scroll.setWidget(panel)
         self.setWidget(scroll)
         self.set_image(None)
+        self.visibilityChanged.connect(self.prepare_histogram_if_visible)
+
+    def prepare_histogram_if_visible(self, visible):
+        if self.pending_histogram_window is None or not visible or self.visibleRegion().isEmpty():
+            return
+        self.histogram.set_image(self.raw_image)
+        self.histogram.set_window(*self._window)
+        self.histogram.focus_window(*self.pending_histogram_window)
+        self.pending_histogram_window = None
+        self.update_algorithm_controls()
 
     @staticmethod
     def _add_row(layout, title):
@@ -142,12 +152,13 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         self.nonlinear_result = None
         self.algorithm_error.hide()
         supported = (image is not None and image.ndim == 2
-                     and image.dtype in (np.dtype("uint8"), np.dtype("uint16")))
+                     and image.dtype == np.uint16)
         self.raw_image = image if supported else None
-        self.histogram.set_image(self.raw_image)
         self.controls.setEnabled(supported)
         if not supported:
-            self.info.setText("打开 8 位或 16 位灰度图后可调整原始灰度显示范围。")
+            self.pending_histogram_window = None
+            self.histogram.set_image(None)
+            self.info.clear()
             self.update_algorithm_controls()
             return None
         self.info.setText(f"{image.dtype.itemsize * 8} 位灰度 · 原始范围：{image.min()}～{image.max()}")
@@ -158,10 +169,11 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         for widget in widgets:
             widget.setRange(0, ceiling)
         del blockers
-        low, high = auto_window(image) if image.dtype == np.uint16 else (0, ceiling)
+        low, high = auto_window(image)
         self._reset_slider_range(low, high)
         self._set_window(low, high, emit=False)
-        self.histogram.focus_window(low, high)
+        self.pending_histogram_window = (low, high)
+        self.prepare_histogram_if_visible(self.isVisible())
         if self.nonlinear_selected and self.supports_nonlinear():
             self.process_nonlinear()
         self.update_algorithm_controls()

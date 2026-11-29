@@ -23,7 +23,6 @@ labelme.widgets.Canvas = labelme.dlcv.canvas.Canvas
 labelme.ai = labelme.dlcv.ai
 labelme.ai = labelme.dlcv.ai
 
-import cv2
 from pyqtgraph.parametertree import Parameter, ParameterTree
 from PIL import ImageFile, Image
 import yaml
@@ -35,9 +34,6 @@ from labelme.dlcv.utils_func import notification, normalize_16b_gray_to_uint8, T
 from labelme.dlcv.store import STORE
 from labelme.dlcv import dlcv_tr
 from labelme.utils.qt import removeAction, newIcon
-from shapely.geometry import Polygon, LineString
-from shapely.ops import split
-from shapely.validation import explain_validity
 from labelme.dlcv.shape import ShapeType
 from labelme.utils import print_time  # noqa
 from labelme.dlcv.utils.drag_drop import get_drop_target
@@ -70,7 +66,6 @@ from labelme.dlcv.label_file import (
 import os
 from labelme.dlcv.widget.label_count import LabelCountDock
 from labelme.dlcv.ui_theme_manager import UiThemeManager
-from labelme.dlcv.widget.gray_window_dock import GrayWindowDock
 from labelme.dlcv.widget.brightness_contrast_dialog import (
     BrightnessContrastDialog as DlcvBrightnessContrastDialog,
 )
@@ -154,6 +149,9 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         self.settings = self.createSettings("labelme", "labelme")
         # extra 额外属性
         self.action_refresh = None
+        self.gray_window_dock = None
+        self.restore_gray_dock_position = True
+        self.pending_gray_image = None
         self._resume_controller = ResumeController(self)
         # 2.5D管理器
         STORE.register_main_window(self)
@@ -625,7 +623,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             )
             return
 
-        if self.gray_window_dock.raw_image is not None:
+        if self.gray_window_dock is not None and self.gray_window_dock.raw_image is not None:
             self.gray_window_dock.show()
             self.gray_window_dock.raise_()
             return
@@ -639,10 +637,38 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
 
     def resetState(self):
         super().resetState()
-        if hasattr(self, "gray_window_dock"):
-            self.gray_window_dock.set_image(None)
+        self.pending_gray_image = None
+        dock = self.gray_window_dock
+        if dock is not None and dock.raw_image is not None:
+            dock.hide()
+            dock.toggleViewAction().setEnabled(False)
+            dock.set_image(None)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.pending_gray_image is not None:
+            self.open_gray_window(self.pending_gray_image)
+            self.pending_gray_image = None
+
+    def open_gray_window(self, image, selected_tab=None):
+        if self.gray_window_dock is None:
+            from labelme.dlcv.widget.gray_window_dock import GrayWindowDock
+
+            dock = self.gray_window_dock = GrayWindowDock(self)
+            dock.imageChanged.connect(self._on_gray_window_changed)
+            dock.setFeatures(dock.DockWidgetMovable | dock.DockWidgetFloatable)
+            if not self.restore_gray_dock_position or not self.restoreDockWidget(dock):
+                self.addDockWidget(Qt.RightDockWidgetArea, dock)
+                self.tabifyDockWidget(self.setting_dock, dock)
+            self.ui_theme_manager.apply_from_settings()
+        dock = self.gray_window_dock
+        dock.toggleViewAction().setEnabled(True)
+        dock.show()
+        (selected_tab or dock).raise_()
+        return dock.set_image(image)
 
     def _on_gray_window_changed(self, gray_image):
+        import cv2
         from labelme.utils.image import numpy_to_qimage
 
         self._cv_rgb_img = cv2.cvtColor(gray_image, cv2.COLOR_GRAY2RGB)
@@ -1397,6 +1423,12 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         if self.canvas.using_brush:
             prev_create_mode = "brush"
 
+        # 连续翻看 16 位图时保留手动选中的其他页签。
+        dock = self.gray_window_dock
+        selected_tab = None
+        if dock is not None and dock.raw_image is not None and dock.visibleRegion().isEmpty():
+            selected_tab = next((tab for tab in self.tabifiedDockWidgets(dock)
+                                 if not tab.visibleRegion().isEmpty()), None)
         self.resetState()
         self.canvas.setEnabled(False)
         if filename is None:
@@ -1449,6 +1481,8 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             )
             return True
 
+        import cv2
+
         try:
             if osp.getsize(file_path) < 100000000:
                 if isinstance(file_path, str):
@@ -1474,9 +1508,17 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             )
             return False
 
-        gray_display = self.gray_window_dock.set_image(cv_img)
-        cv_img = (gray_display if gray_display is not None
-                  else normalize_16b_gray_to_uint8(cv_img))
+        gray_16bit = cv_img.ndim == 2 and cv_img.dtype == np.uint16
+        if gray_16bit:
+            if self.gray_window_dock is None and not self.isVisible():
+                from labelme.dlcv.widget.gray_window_dock import auto_window, window_to_uint8
+
+                self.pending_gray_image = cv_img
+                cv_img = window_to_uint8(cv_img, *auto_window(cv_img))
+            else:
+                cv_img = self.open_gray_window(cv_img, selected_tab)
+        else:
+            cv_img = normalize_16b_gray_to_uint8(cv_img)
         if len(cv_img.shape) == 2:
             cv_rgb_img = cv2.cvtColor(cv_img, cv2.COLOR_GRAY2RGB)
         else:
@@ -1491,7 +1533,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
 
         # 对每张图应用全局亮度/对比度设置
         brightness, contrast = STORE.brightness_contrast_values
-        if gray_display is None and (brightness != 1.0 or contrast != 1.0):
+        if not gray_16bit and (brightness != 1.0 or contrast != 1.0):
             cv_rgb_img = cv2.convertScaleAbs(
                 cv_rgb_img,
                 alpha=contrast if contrast != 1.0 else 1.0,
@@ -1934,9 +1976,6 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         from labelme.dlcv.widget.label_navigator import install_label_navigator
 
         self._init_label_count_dock()
-        self.gray_window_dock = GrayWindowDock(self)
-        self.gray_window_dock.imageChanged.connect(self._on_gray_window_changed)
-        self.addDockWidget(Qt.RightDockWidgetArea, self.gray_window_dock)
         self._init_setting_dock()  # 必须在所有的 docker widget 都初始化后才执行，否则 docker widget 不会 restore 成上一次退出时的状态
         self.label_navigator = install_label_navigator(self)
 
@@ -1964,17 +2003,18 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             self.file_dock,
             self.label_count_dock,
             self.setting_dock,
-            self.gray_window_dock,
         ):
             dock.setFeatures(no_close_features)
             dock.setVisible(True)
 
         def reset_all_view():
+            self.restore_gray_dock_position = False
             # 重置 docker 位置
             self.file_dock.setFloating(False)
             self.setting_dock.setFloating(False)
             self.label_count_dock.setFloating(False)
-            self.gray_window_dock.setFloating(False)
+            if self.gray_window_dock is not None:
+                self.gray_window_dock.setFloating(False)
             self.flag_dock.setFloating(False)
             self.shape_dock.setFloating(False)
             self.label_dock.setFloating(False)
@@ -2200,9 +2240,9 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
                 if Path(path_dir).is_dir() and Path(path_dir).exists():
                     self.importDirImages(path_dir)
             elif (
-                self.lastOpenDir
+                sys.argv[0].endswith(".py")
+                and self.lastOpenDir
                 and Path(self.lastOpenDir).exists()
-                and sys.argv[0].endswith(".py")
             ):  # 默认打开上次文件夹
                 self.importDirImages(self.lastOpenDir)
 
@@ -2219,7 +2259,6 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         self.parameter = self.setting_dock.parameter
         self._selectAiModelComboBox = self.setting_dock.selectAiModelComboBox
         self.addDockWidget(Qt.RightDockWidgetArea, self.setting_dock)
-        self.tabifyDockWidget(self.setting_dock, self.gray_window_dock)
         self.setting_dock.raise_()
 
         # XXX: Could be completely declarative.
@@ -2532,6 +2571,8 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         if len(np.unique(polygon_points, axis=0)) < 3:
             return None
 
+        import cv2
+
         mask = np.zeros((image_height, image_width), dtype=np.uint8)
         cv2.fillPoly(mask, [polygon_points.reshape(-1, 1, 2)], 1)
         if int(mask.sum()) == 0:
@@ -2565,6 +2606,8 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         points_pos = shape.get_points_pos()
         if len(points_pos) < 3:
             return None
+
+        from shapely.geometry import Polygon
 
         polygon = Polygon(points_pos)
         if not polygon.is_valid:
@@ -2644,6 +2687,8 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             if shape.shape_type == ShapeType.POLYGON:
                 if len(points_pos) < 3:
                     return False
+                from shapely.geometry import Polygon
+
                 polygon = Polygon(points_pos)
                 return polygon.is_valid
             return True
@@ -2678,8 +2723,12 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
                     )
                     continue
 
+                from shapely.geometry import Polygon
+
                 polygon = Polygon(points_pos)
                 if not polygon.is_valid:
+                    from shapely.validation import explain_validity
+
                     reason = explain_validity(polygon)
                     invalid_shapes.append(shape)
                     invalid_json.append(

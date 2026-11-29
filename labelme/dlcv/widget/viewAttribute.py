@@ -3,7 +3,6 @@ import math
 from PyQt5 import QtCore, QtWidgets, QtGui
 from PyQt5.QtCore import QPointF
 from qtpy import QtWidgets
-from shapely.geometry import Polygon
 from labelme.dlcv.shape import Shape,ShapeType
 from labelme.dlcv.dlcv_translator import dlcv_tr
 
@@ -21,6 +20,8 @@ def get_shape_attribute(shape:Shape):
     width = height = area = 0
 
     if shape.shape_type == ShapeType.ROTATION or shape.shape_type == ShapeType.POLYGON:
+        from shapely.geometry import Polygon
+
         # 旋转框和多边形: 使用多边形面积计算
         try:
             poly = Polygon([(p.x(), p.y()) for p in points])

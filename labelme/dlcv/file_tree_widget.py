@@ -4,7 +4,6 @@ from pathlib import Path
 
 from dlcv_core.image_json import ImageJsonError, UnsupportedImageFormatError
 
-import natsort
 from ordered_set import OrderedSet
 from qtpy import QtCore, QtWidgets, QtGui
 from qtpy.QtCore import Qt
@@ -199,6 +198,8 @@ class _FileTreeWidget(QtWidgets.QTreeWidget):
             file_items.append([item_name, item_path, checked])
 
         # 对收集的项目进行自然排序
+        import natsort
+
         dir_items = natsort.os_sorted(dir_items, key=lambda x: x[0])
         file_items = natsort.os_sorted(file_items, key=lambda x: x[0])
 

@@ -9,7 +9,6 @@ import os.path as osp
 import re
 import webbrowser
 
-import natsort
 import numpy as np
 from qtpy import QtCore
 from qtpy import QtGui
@@ -906,8 +905,6 @@ class MainWindow(QtWidgets.QMainWindow):
         # self.restoreGeometry(settings['window/geometry']
         self.restoreState(state)
 
-        # Populate the File menu dynamically.
-        self.updateFileMenu()
         # Since loading the file may take some time,
         # make sure it runs in the background.
         if self.filename is not None:
@@ -2359,5 +2356,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 if file.lower().endswith(tuple(extensions)):
                     relativePath = os.path.normpath(osp.join(root, file))
                     images.append(relativePath)
+        import natsort
+
         images = natsort.os_sorted(images)
         return images

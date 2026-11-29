@@ -132,6 +132,8 @@ class Shape(Shape):
         painter.setPen(pen)
 
         if self.mask is not None:
+            from skimage.measure import find_contours
+
             image_to_draw = np.zeros(self.mask.shape + (4,), dtype=np.uint8)
             fill_color = (
                 self.select_fill_color.getRgb()
@@ -149,7 +151,7 @@ class Shape(Shape):
             painter.drawImage(self._scale_point(point=self.points[0]), qimage)
 
             line_path = QtGui.QPainterPath()
-            contours = skimage.measure.find_contours(np.pad(self.mask, pad_width=1))
+            contours = find_contours(np.pad(self.mask, pad_width=1))
             for contour in contours:
                 contour += [self.points[0].y(), self.points[0].x()]
                 line_path.moveTo(

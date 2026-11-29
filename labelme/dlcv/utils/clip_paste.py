@@ -3,9 +3,6 @@
 import math
 
 from qtpy import QtCore
-from shapely.geometry import LineString
-from shapely.geometry import Polygon
-from shapely.geometry import box
 
 
 def format_shape_for_clipboard(shape):
@@ -48,6 +45,8 @@ def create_shape_from_data(shape_data):
 
 
 def image_clip_box(max_x, max_y):
+    from shapely.geometry import box
+
     return box(0.0, 0.0, float(max_x), float(max_y))
 
 
@@ -74,6 +73,8 @@ def clip_closed_coords(coords, max_x, max_y):
     """裁切闭合多边形到图像内，返回新坐标；完全在外则 None。"""
     if len(coords) < 3:
         return None
+    from shapely.geometry import Polygon
+
     poly = Polygon(coords)
     if not poly.is_valid:
         poly = poly.buffer(0)
@@ -113,6 +114,8 @@ def clip_open_coords(coords, max_x, max_y):
         if point_in_image(x, y, max_x, max_y):
             return coords
         return None
+    from shapely.geometry import LineString
+
     line = LineString(coords)
     inter = line.intersection(image_clip_box(max_x, max_y))
     if inter.is_empty:

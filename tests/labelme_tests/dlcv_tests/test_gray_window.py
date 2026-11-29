@@ -1,13 +1,15 @@
 """灰度显示窗的像素、Qt 控件及真实主窗回归。"""
 import hashlib
 import sys
+from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 import pytest
 from PIL import Image
-from qtpy import QtCore
+from qtpy import QtCore, QtWidgets
 
 from labelme.dlcv.widget.gray_window_dock import (
     GrayWindowDock, auto_window, window_to_uint8,
@@ -74,6 +76,7 @@ def test_auto_uses_object_peak_instead_of_edge_tail():
 def test_crossing_slider_preserves_width_and_precise_input(qtbot):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.arange(23317, 25317, dtype=np.uint16).reshape(40, 50)
     dock.set_image(raw)
     assert dock.minimum_slider.maximum() - dock.minimum_slider.minimum() < 6000
@@ -92,6 +95,7 @@ def test_crossing_slider_preserves_width_and_precise_input(qtbot):
 def test_slider_reaches_raw_maximum_after_auto_adjust(qtbot):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.full((100, 100), 40000, np.uint16)
     raw[:20] = np.arange(2000, dtype=np.uint16).reshape(20, 100) + 16296
     dock.set_image(raw)
@@ -111,6 +115,7 @@ def test_slider_reaches_raw_maximum_after_auto_adjust(qtbot):
 def test_default_histogram_zoom_focuses_window_without_limiting_controls(qtbot):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.full((100, 100), 40000, np.uint16)
     raw[:20] = np.arange(2000, dtype=np.uint16).reshape(20, 100) + 13046
     dock.set_image(raw)
@@ -136,11 +141,11 @@ def test_default_histogram_zoom_focuses_window_without_limiting_controls(qtbot):
     assert reset_range[1] >= 65535
 
 
-@pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
-def test_histogram_counts_raw_pixels_and_caches_while_adjusting(qtbot, dtype):
+def test_histogram_counts_raw_pixels_and_caches_while_adjusting(qtbot):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
-    raw = np.array([[0, 0, 10], [20, 20, 20]], dtype=dtype)
+    dock.show()
+    raw = np.array([[0, 0, 10], [20, 20, 20]], dtype=np.uint16)
     original = raw.copy()
     dock.set_image(raw)
     histogram = dock.histogram
@@ -178,6 +183,7 @@ def test_official_histogram_handles_sync_with_controls_and_raw_image(qtbot):
 
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.arange(23317, 25317, dtype=np.uint16).reshape(40, 50)
     dock.set_image(raw)
     histogram = dock.histogram
@@ -218,6 +224,7 @@ def test_official_histogram_handles_sync_with_controls_and_raw_image(qtbot):
 def test_histogram_keeps_background_and_handles_constant_image(qtbot):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.full((100, 100), 40000, np.uint16)
     raw[:20] = np.arange(2000, dtype=np.uint16).reshape(20, 100) + 23317
     dock.set_image(raw)
@@ -234,6 +241,7 @@ def test_histogram_keeps_background_and_handles_constant_image(qtbot):
 def test_dock_controls_and_image_switch(qtbot):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     assert not dock.controls.isEnabled()
     raw = np.array([[0, 21300, 22062, 65535]], np.uint16)
     dock.set_image(raw)
@@ -254,8 +262,6 @@ def test_dock_controls_and_image_switch(qtbot):
     assert dock.raw_image is None
     assert not dock.controls.isEnabled()
     assert not dock._timer.isActive()
-    dock.set_image(np.array([[0, 10, 255]], np.uint8))
-    assert dock.display_image().tolist() == [[0, 10, 255]]
 
 
 def test_nonlinear_selection_caches_and_keeps_algorithm_across_images(qtbot, monkeypatch):
@@ -276,6 +282,7 @@ def test_nonlinear_selection_caches_and_keeps_algorithm_across_images(qtbot, mon
     monkeypatch.setattr(nonlinear, "NonlinearPreprocessor", TrackedProcessor)
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.full((96, 96), 40000, np.uint16)
     raw[10:74] = np.random.default_rng(42).integers(20600, 21100, (64, 96))
     original = raw.copy()
@@ -304,11 +311,11 @@ def test_nonlinear_selection_caches_and_keeps_algorithm_across_images(qtbot, mon
     np.testing.assert_array_equal(raw, original)
 
     gray8 = np.array([[0, 10, 255]], np.uint8)
-    np.testing.assert_array_equal(dock.set_image(gray8), gray8)
+    assert dock.set_image(gray8) is None
     assert not dock.algorithm_combo.isEnabled()
     assert dock.algorithm_combo.currentText() == "默认"
-    assert dock.minimum_spin.isEnabled()
-    assert dock.histogram.item.region.isVisible()
+    assert not dock.controls.isEnabled()
+    assert not dock.histogram.item.region.isVisible()
     assert dock.set_image(np.zeros((32, 32, 3), np.uint8)) is None
     assert not dock.controls.isEnabled()
     assert len(calls) == 2
@@ -345,6 +352,7 @@ def test_nonlinear_error_reports_default_and_closes_processor(qtbot, monkeypatch
     monkeypatch.setitem(sys.modules, "dlcv_core.image.nonlinear", module)
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.array([[0, 21000, 23000, 40000]], np.uint16)
     default = dock.set_image(raw)
     assert dock.algorithm_error.isHidden()
@@ -358,6 +366,135 @@ def test_nonlinear_error_reports_default_and_closes_processor(qtbot, monkeypatch
     assert dock.histogram.item.region.isVisible()
     assert closed == ([True] if available else [])
     np.testing.assert_array_equal(signal.args[0], default)
+
+
+@pytest.mark.gui
+def test_real_window_switches_gray_panel_and_preserves_8bit_canvas(qtbot, monkeypatch, tmp_path):
+    from labelme.config import get_config
+    from labelme.dlcv.app import MainWindow
+    from labelme.dlcv.store import STORE
+
+    monkeypatch.setattr(sys, "argv", ["pytest"])
+    monkeypatch.setattr(STORE, "brightness_contrast_values", (1.0, 1.0))
+    gray8 = np.array([[0, 17, 128], [255, 92, 33]], np.uint8)
+    color = np.stack([gray8, 255 - gray8, gray8 // 2], axis=2)
+    first = gray8.astype(np.uint16) + 2000
+    latest = first + 10000
+    for name, data in (("gray.png", gray8), ("color.png", color),
+                       ("first.tif", first), ("latest.tif", latest)):
+        Image.fromarray(data).save(tmp_path / name)
+
+    def open_image(name):
+        assert window.loadFile(str(tmp_path / name)) is not False
+        QtWidgets.QApplication.processEvents()
+
+    def check_canvas(rgb):
+        image = window.canvas.pixmap.toImage()
+        assert image.size() == QtCore.QSize(rgb.shape[1], rgb.shape[0])
+        pixels = [[image.pixelColor(x, y).getRgb()[:3] for x in range(image.width())]
+                  for y in range(image.height())]
+        np.testing.assert_array_equal(pixels, rgb)
+
+    gray_rgb = np.repeat(gray8[:, :, None], 3, axis=2)
+    with monkeypatch.context() as imports:
+        imports.setitem(sys.modules, "labelme.dlcv.widget.gray_histogram", None)
+        window = MainWindow(config=get_config())
+        qtbot.addWidget(window)
+        window.show()
+        QtWidgets.QApplication.processEvents()
+        assert window.gray_window_dock is None
+        for name, rgb in (("gray.png", gray_rgb), ("color.png", color)):
+            open_image(name)
+            assert window.gray_window_dock is None
+            check_canvas(rgb)
+
+    open_image("first.tif")
+    dock = window.gray_window_dock
+    assert isinstance(dock, GrayWindowDock)
+    assert dock.titleBarWidget().objectName() == "dlcvDockTitleBar"
+    assert dock in window.tabifiedDockWidgets(window.setting_dock)
+    qtbot.waitUntil(lambda: not dock.visibleRegion().isEmpty())
+    for ordinary in ("gray.png", "color.png", None):
+        if ordinary is None:
+            window.closeFile()
+            QtWidgets.QApplication.processEvents()
+        else:
+            open_image(ordinary)
+            check_canvas(gray_rgb if ordinary == "gray.png" else color)
+        assert window.gray_window_dock is dock and dock.isHidden()
+        assert dock.raw_image is None and dock.info.text() == ""
+        assert dock.histogram.source_image.image is None and dock.histogram.counts is None
+        open_image("latest.tif")
+        assert window.gray_window_dock is dock and not dock.isHidden()
+        qtbot.waitUntil(lambda: not dock.visibleRegion().isEmpty())
+        np.testing.assert_array_equal(dock.histogram.source_image.image, latest)
+
+
+@pytest.mark.gui
+def test_reset_views_before_opening_gray_image_discards_saved_floating_position(qtbot, monkeypatch, tmp_path):
+    from labelme.config import get_config
+    from labelme.dlcv import dlcv_tr
+    from labelme.dlcv.app import MainWindow
+
+    monkeypatch.setattr(sys, "argv", ["pytest"])
+    path = tmp_path / "gray.tif"
+    Image.fromarray(np.array([[100, 200]], np.uint16)).save(path)
+    previous = MainWindow(config=get_config())
+    qtbot.addWidget(previous)
+    previous.show()
+    assert previous.loadFile(str(path)) is not False
+    previous.gray_window_dock.setFloating(True)
+    assert previous.gray_window_dock.isFloating()
+    assert previous.close()
+
+    window = MainWindow(config=get_config())
+    qtbot.addWidget(window)
+    window.show()
+    assert window.gray_window_dock is None
+    next(a for a in window.menus.view.actions() if a.text() == dlcv_tr("重置所有视图位置")).trigger()
+    assert window.loadFile(str(path)) is not False
+    assert not window.gray_window_dock.isFloating()
+    assert window.gray_window_dock in window.tabifiedDockWidgets(window.setting_dock)
+
+
+@pytest.mark.gui
+def test_next_uint16_image_keeps_selected_tab_and_defers_histogram(qtbot, monkeypatch, tmp_path):
+    from labelme.config import get_config
+    from labelme.dlcv.app import MainWindow
+
+    monkeypatch.setattr(sys, "argv", ["pytest"])
+    raw = np.arange(24, dtype=np.uint16).reshape(4, 6)
+    images = [raw + offset for offset in (1000, 2000, 3000)]
+    paths = [tmp_path / f"{index}.tif" for index in range(len(images))]
+    for path, image in zip(paths, images):
+        Image.fromarray(image).save(path)
+    window = MainWindow(config=get_config())
+    qtbot.addWidget(window)
+    window.show()
+    window.importDirImages(str(tmp_path), restore=False)
+    window.fileListWidget.select_file_path(str(paths[0]))
+    qtbot.waitUntil(lambda: window.gray_window_dock is not None)
+    dock = window.gray_window_dock
+    qtbot.waitUntil(lambda: not dock.visibleRegion().isEmpty())
+    histogram = dock.histogram
+    np.testing.assert_array_equal(histogram.source_image.image, images[0])
+
+    window.setting_dock.raise_()
+    qtbot.waitUntil(lambda: dock.visibleRegion().isEmpty())
+    with patch.object(histogram, "set_image", wraps=histogram.set_image) as update:
+        for path, image in zip(paths[1:], images[1:]):
+            window.openNextImg()
+            qtbot.waitUntil(lambda: Path(window.filename or "") == path)
+            QtWidgets.QApplication.processEvents()
+            assert not dock.isHidden() and dock.visibleRegion().isEmpty()
+            assert not window.setting_dock.visibleRegion().isEmpty()
+            np.testing.assert_array_equal(dock.raw_image, image)
+            assert all(call.args[0] is None for call in update.call_args_list)
+        dock.raise_()
+        qtbot.waitUntil(lambda: np.array_equal(histogram.source_image.image, images[-1]))
+        rendered = [call.args[0] for call in update.call_args_list if call.args[0] is not None]
+        assert len(rendered) == 1
+        np.testing.assert_array_equal(rendered[0], images[-1])
 
 
 @pytest.mark.gui
@@ -383,8 +520,14 @@ def test_real_window_preserves_annotations_view_and_raw_tiff(qtbot, monkeypatch,
     qtbot.addWidget(window)
     try:
         assert window.loadFile(str(path)) is not False
+        assert window.gray_window_dock is None
+        assert window.canvas.pixmap.size() == QtCore.QSize(256, 256)
+        preview = window.canvas.pixmap.toImage()
+        assert preview.pixelColor(0, 0).red() == 0
+        assert preview.pixelColor(255, 255).red() == 255
+        window.show()
+        qtbot.waitUntil(lambda: window.gray_window_dock is not None)
         dock = window.gray_window_dock
-        from qtpy import QtWidgets
 
         assert not dock.features() & QtWidgets.QDockWidget.DockWidgetClosable
         assert dock.features() & QtWidgets.QDockWidget.DockWidgetMovable
