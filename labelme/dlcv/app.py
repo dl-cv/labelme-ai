@@ -190,6 +190,10 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         # UI 主题由独立组件管理（仅外观，不改功能）
         self.ui_theme_manager = UiThemeManager(main_window=self, settings=self.settings)
         self.ui_theme_manager.apply_from_settings()
+        # 列表保留一行的最小高度，其余内容滚动查看，避免多个面板叠加撑高窗口。
+        for widget in (self.flag_widget, self.uniqLabelList,
+                       self.label_count_dock.label_count_text):
+            widget.setMinimumHeight(widget.fontMetrics().height() + 16)
 
         STORE.set_edit_label_name(self._edit_label)
 
@@ -797,6 +801,9 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
     # https://bbs.dlcv.ai/t/topic/94
     def closeEvent(self, event):
         super().closeEvent(event)
+        if not event.isAccepted():
+            return
+        self.settings.setValue("window/geometry", self.saveGeometry())
         self.settings.setValue("lastOpenDir", self.lastOpenDir)
         self._resume_controller.persist()
 

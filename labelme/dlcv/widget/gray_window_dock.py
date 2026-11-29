@@ -95,7 +95,12 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         controls_layout.addLayout(buttons)
         layout.addWidget(self.controls)
         layout.addStretch()
-        self.setWidget(panel)
+        # 同组页签共用最小高度，灰度控件通过滚动保持可访问，避免撑高主窗口。
+        scroll = QtWidgets.QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        scroll.setWidget(panel)
+        self.setWidget(scroll)
         self.set_image(None)
 
     @staticmethod
