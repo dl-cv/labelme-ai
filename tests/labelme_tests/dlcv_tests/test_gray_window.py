@@ -160,6 +160,51 @@ def test_histogram_counts_raw_pixels_and_caches_while_adjusting(qtbot, dtype):
     assert histogram.edges is None
 
 
+@pytest.mark.parametrize("image", [None, np.zeros((3, 3, 3), dtype=np.uint8)],
+                         ids=["empty", "color"])
+def test_histogram_is_not_created_without_grayscale_image(qtbot, image):
+    from qtpy import QtWidgets
+
+    window = QtWidgets.QMainWindow()
+    qtbot.addWidget(window)
+    dock = GrayWindowDock()
+    settings = QtWidgets.QDockWidget("设置")
+    for panel in (dock, settings):
+        window.addDockWidget(QtCore.Qt.RightDockWidgetArea, panel)
+    window.tabifyDockWidget(dock, settings)
+    settings.raise_()
+    window.show()
+    QtWidgets.QApplication.processEvents()
+    dock.set_image(image)
+    assert dock.histogram is None
+
+    dock.raise_()
+    qtbot.waitUntil(lambda: dock.histogram is not None)
+    assert not dock.controls.isEnabled()
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
+def test_histogram_is_created_on_first_grayscale_image_and_reused(qtbot, dtype):
+    import pyqtgraph as pg
+
+    dock = GrayWindowDock()
+    qtbot.addWidget(dock)
+    image = np.array([[0, 0, 10], [20, 20, 20]], dtype=dtype)
+
+    dock.set_image(image)
+    histogram = dock.histogram
+    assert isinstance(histogram, pg.HistogramLUTWidget)
+    assert histogram.counts.sum() == image.size
+
+    dock.set_image(None)
+    assert dock.histogram is histogram
+    assert histogram.counts is None
+
+    dock.set_image(image)
+    assert dock.histogram is histogram
+    assert histogram.counts.sum() == image.size
+
+
 def test_imagej_histogram_peak_limit_does_not_modify_counts():
     from labelme.dlcv.widget.gray_histogram import histogram_heights
 

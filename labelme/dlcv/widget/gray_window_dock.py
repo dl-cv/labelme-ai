@@ -3,8 +3,6 @@
 import numpy as np
 from qtpy import QtCore, QtWidgets
 
-from labelme.dlcv.widget.gray_histogram import GrayHistogram
-
 
 def auto_window(image):
     """优先拉伸紧凑的工件主峰；没有明显主峰时使用前景百分位。"""
@@ -72,9 +70,9 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         histogram_title = QtWidgets.QLabel("原图灰度直方图")
         histogram_title.setWordWrap(True)
         layout.addWidget(histogram_title)
-        self.histogram = GrayHistogram(panel)
-        layout.addWidget(self.histogram)
-        self.histogram.levelsEdited.connect(self._histogram_levels_changed)
+        self.histogram = None
+        self.histogram_layout = QtWidgets.QVBoxLayout()
+        layout.addLayout(self.histogram_layout)
         self.info = QtWidgets.QLabel()
         self.info.setWordWrap(True)
         layout.addWidget(self.info)
@@ -102,6 +100,20 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         scroll.setWidget(panel)
         self.setWidget(scroll)
         self.set_image(None)
+        self.visibilityChanged.connect(self.prepare_histogram_if_visible)
+
+    def prepare_histogram_if_visible(self, visible):
+        if visible and not self.visibleRegion().isEmpty():
+            self.prepare_histogram()
+
+    def prepare_histogram(self):
+        if self.histogram is None:
+            # 配色菜单会加载 Matplotlib，默认设置页和普通彩色图都用不到它。
+            from labelme.dlcv.widget.gray_histogram import GrayHistogram
+
+            self.histogram = GrayHistogram()
+            self.histogram_layout.addWidget(self.histogram)
+            self.histogram.levelsEdited.connect(self._histogram_levels_changed)
 
     @staticmethod
     def _add_row(layout, title):
@@ -123,7 +135,10 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         supported = (image is not None and image.ndim == 2
                      and image.dtype in (np.dtype("uint8"), np.dtype("uint16")))
         self.raw_image = image if supported else None
-        self.histogram.set_image(self.raw_image)
+        if supported:
+            self.prepare_histogram()
+        if self.histogram is not None:
+            self.histogram.set_image(self.raw_image)
         self.controls.setEnabled(supported)
         if not supported:
             self.info.setText("打开 8 位或 16 位灰度图后可调整原始灰度显示范围。")
