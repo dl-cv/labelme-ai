@@ -2976,26 +2976,19 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
 
     # ------------ 3D 视图 ------------
     def _init_3d_widget(self):
-        from labelme.dlcv.widget_25d_3d.o3dwidget import O3DWidget
         from labelme.dlcv.widget_25d_3d.manager import ProjManager
 
-        self.o3d_widget = O3DWidget()
+        self.o3d_widget = None
         self.proj_manager = ProjManager()
 
         old_center_widget = self.centralWidget()
         # 创建QSplitter
         splitter = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
-        splitter.addWidget(self.o3d_widget)
         splitter.addWidget(old_center_widget)
         self.setCentralWidget(splitter)
 
         # 不允许子控件被折叠到0
         splitter.setChildrenCollapsible(False)
-
-        if self.is_3d:
-            self.o3d_widget.show()
-        else:
-            self.o3d_widget.hide()
 
         self.parameter.child("proj_setting", "proj_type").sigValueChanged.connect(
             self.proj_type_changed
@@ -3004,7 +2997,19 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             self.settings.value("proj_type", ProjEnum.NORMAL)
         )
 
-        self.__restore_splitter_sizes()
+        self.update_3d_visibility()
+
+    def update_3d_visibility(self):
+        if self.is_3d:
+            if self.o3d_widget is None:
+                from labelme.dlcv.widget_25d_3d.o3dwidget import O3DWidget
+
+                self.o3d_widget = O3DWidget()
+                self.centralWidget().insertWidget(0, self.o3d_widget)
+                self.__restore_splitter_sizes()
+            self.o3d_widget.show()
+        elif self.o3d_widget is not None:
+            self.o3d_widget.hide()
 
     @property
     def is_3d(self) -> bool:
@@ -3016,10 +3021,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
 
     # 项目类型切换
     def proj_type_changed(self, param: Parameter, new_value: str):
-        if self.is_3d:
-            self.o3d_widget.show()
-        else:
-            self.o3d_widget.hide()
+        self.update_3d_visibility()
 
         # 2.5D模式切换处理
         was_2_5d = bool(self.proj_manager.is_2_5d)  # 检查之前是否是2.5D模式
@@ -3055,6 +3057,8 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         self.o3d_widget.display_with_path(gray_img_path, depth_img_path)
 
     def __store_splitter_sizes(self):
+        if self.o3d_widget is None:
+            return
         sizes = self.centralWidget().sizes()
         self.settings.setValue(
             "o3d_widget_splitter_sizes",
