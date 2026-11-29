@@ -6,6 +6,7 @@ import io
 
 import PIL.ExifTags
 import PIL.Image
+import PIL.ImageOps
 import numpy as np
 
 
@@ -73,8 +74,6 @@ def apply_exif_orientation(image):
 
     if exif is None:
         return image
-
-    import PIL.ImageOps
 
     exif = {PIL.ExifTags.TAGS[k]: v for k, v in exif.items() if k in PIL.ExifTags.TAGS}
 

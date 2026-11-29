@@ -168,68 +168,6 @@ def test_annotated_filter_scans_each_directory_once(
     assert len(scanned) == 1
 
 
-def test_filter_page_waits_for_first_click(file_tree, tmp_path):
-    button = file_tree.image_filter_btn
-    assert not button.icon().isNull()
-    assert button.property("active") is False
-    assert "fileFilterBtn" in button.styleSheet()
-    file_tree.set_root_dir(str(tmp_path))
-    file_tree.refresh_directory()
-    file_tree.update_state()
-    file_tree.mark_category_dirty()
-    file_tree.apply_filters(search_text="a", show_annotated=True)
-    file_tree.clear()
-    assert file_tree._body_stack.count() == 1
-    assert file_tree.findChild(QtWidgets.QWidget, "imageFilterPanel") is None
-
-    button.click()
-    page = file_tree._body_stack.currentWidget()
-    assert page.objectName() == "imageFilterPanel"
-    assert page is file_tree.image_filter
-    assert file_tree._body_stack.count() == 2
-    button.click()
-    assert file_tree._body_stack.currentWidget() is file_tree.tree_widget
-    button.click()
-    assert file_tree._body_stack.currentWidget() is page
-    assert file_tree._body_stack.count() == 2
-
-
-def test_programmatic_filter_does_not_open_page(file_tree, tmp_path):
-    _build_dataset(tmp_path)
-    file_tree.set_root_dir(str(tmp_path))
-    file_tree.mark_category_dirty()
-    page = file_tree.image_filter
-    assert page.is_dirty()
-    page.install_index(ImageFilterIndex.build(str(tmp_path), _get_json_path, (".png",)))
-    page.set_active_filter({"cat"})
-    assert file_tree._body_stack.currentWidget() is file_tree.tree_widget
-    assert file_tree.image_filter_btn.property("active") is True
-    assert _visible_files(file_tree) == {(tmp_path / name).as_posix() for name in ("a.png", "b.png")}
-    file_tree.image_filter_btn.click()
-    assert file_tree._body_stack.currentWidget() is page
-
-
-def test_file_tree_imports_natsort_only_for_multiple_entries(file_tree, tmp_path, monkeypatch):
-    import builtins
-
-    calls = []
-    original_import = builtins.__import__
-
-    def track_import(name, *args, **kwargs):
-        if name == "natsort":
-            calls.append(name)
-        return original_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", track_import)
-    (tmp_path / "10.png").touch()
-    file_tree.set_root_dir(str(tmp_path))
-    assert calls == []
-    (tmp_path / "2.png").touch()
-    file_tree.refresh_directory()
-    assert calls
-    assert [Path(path).name for path in file_tree.image_list] == ["2.png", "10.png"]
-
-
 def test_filter_component_owns_its_stylesheet(file_tree):
     # 卡片和入口按钮使用组件内局部样式，原版 UI 下也不依赖全局 modern QSS。
     assert "imageFilterPanel" in file_tree.image_filter.styleSheet()

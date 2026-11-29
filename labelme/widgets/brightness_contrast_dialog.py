@@ -1,4 +1,5 @@
 import PIL.Image
+import PIL.ImageEnhance
 from qtpy import QtWidgets
 from qtpy.QtCore import Qt
 from qtpy.QtGui import QImage
@@ -51,8 +52,6 @@ class BrightnessContrastDialog(QtWidgets.QDialog):
         self.callback = callback
 
     def onNewValue(self, _):
-        import PIL.ImageEnhance
-
         brightness = self.slider_brightness.value() / self._base_value
         contrast = self.slider_contrast.value() / self._base_value
 

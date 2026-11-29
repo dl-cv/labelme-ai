@@ -9,20 +9,22 @@ if sys.argv[-1].endswith('.py'):
     print(f"labelme_path: {labelme_path}")
     sys.path.insert(0, labelme_path)
 
+from labelme.logger import logger  # noqa: F401 先导入logger，防止未正常启动exe就报错
+
 import argparse
+import asyncio
 import codecs
 import logging
 
-from qtpy import QtCore, QtGui, QtWidgets
+import yaml
+from qtpy import QtCore
+from qtpy import QtWidgets
 
-
-def prepare_window_text():
-    # QImageReader 在 Qt 中排第一行字时会释放 GIL，主线程可以同时导入窗口模块。
-    data = QtCore.QBuffer()
-    data.setData(b'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
-                 b'<text y="12">1</text></svg>')
-    data.open(QtCore.QIODevice.ReadOnly)
-    QtGui.QImageReader(data, b"svg").read()
+from labelme import __appname__
+from labelme import __version__
+from labelme.config import get_config
+from labelme.dlcv.app import MainWindow
+from labelme.utils import newIcon
 
 
 def main():
@@ -117,25 +119,8 @@ def main():
     )
     args = parser.parse_args()
     if args.version:
-        from labelme import __appname__, __version__
         print("{0} {1}".format(__appname__, __version__))
         sys.exit(0)
-
-    app = QtWidgets.QApplication(sys.argv)
-    worker = None
-    if sys.platform == "win32":
-        from threading import Thread
-        worker = Thread(target=prepare_window_text, name="window-text")
-        worker.start()
-    try:
-        from labelme.logger import logger
-        from labelme import __appname__
-        from labelme.config import get_config
-        from labelme.dlcv.app import MainWindow
-        from labelme.utils import newIcon
-    finally:
-        if worker is not None:
-            worker.join()
 
     logger.setLevel(getattr(logging, args.logger_level.upper()))
 
@@ -154,7 +139,6 @@ def main():
             args.labels = [line for line in args.labels.split(",") if line]
 
     if hasattr(args, "label_flags"):
-        import yaml
         if os.path.isfile(args.label_flags):
             with codecs.open(args.label_flags, "r", encoding="utf-8") as f:
                 args.label_flags = yaml.safe_load(f)
@@ -202,10 +186,20 @@ def main():
     #     with open('translate/zh_CN.py', 'w') as tf:
     #         tf.write(f"translate_data = {repr(x)}")
 
+    start_backend()
+
+    # 初始化 WebSocket 连接（同步调用）
+    try:
+        from labelme.dlcv.app import init_backend_ws
+        init_backend_ws()
+    except Exception as e:
+        logger.error(f"WebSocket initialization failed: {e}")
+
     from labelme.dlcv.store import STORE
     translator = QtCore.QTranslator()
     STORE.q_translator = translator
 
+    app = QtWidgets.QApplication(sys.argv)
     app.setApplicationName(__appname__)
     app.setWindowIcon(newIcon("icon"))
     app.installTranslator(translator)
@@ -224,13 +218,11 @@ def main():
     win.show()
     win.raise_()
 
-    import asyncio
+
     from qasync import QEventLoop
 
     loop = QEventLoop(app)
     asyncio.set_event_loop(loop)
-    # 主窗口显示后再自动启动 AI，避免后端进程与主窗口同时加载依赖。
-    loop.call_soon(start_backend)
 
     with loop:
         loop.run_forever()
@@ -240,25 +232,11 @@ def main():
 
 def start_backend():
     """启动后端服务"""
-    import threading
-    from labelme.logger import logger
-    from labelme.dlcv.app import init_backend_ws
-
     try:
         from labelme.private.dlcv_ai_widget import start_server
+        start_server()
     except Exception as e:
         logger.debug(f"后端启动失败: {e}")
-        start_server = None
-
-    def start_services():
-        if start_server is not None:
-            try:
-                start_server()
-            except Exception as e:
-                logger.debug(f"后端启动失败: {e}")
-        init_backend_ws()
-
-    threading.Thread(target=start_services, daemon=True).start()
 
 
 # this main block is required to generate executable by pyinstaller

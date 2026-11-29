@@ -150,6 +150,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         # extra 额外属性
         self.action_refresh = None
         self.gray_window_dock = None
+        self.restore_gray_dock_position = True
         self.pending_gray_image = None
         self._resume_controller = ResumeController(self)
         # 2.5D管理器
@@ -656,9 +657,10 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             dock = self.gray_window_dock = GrayWindowDock(self)
             dock.imageChanged.connect(self._on_gray_window_changed)
             dock.setFeatures(dock.DockWidgetMovable | dock.DockWidgetFloatable)
-            if not self.restoreDockWidget(dock):
+            if not self.restore_gray_dock_position or not self.restoreDockWidget(dock):
                 self.addDockWidget(Qt.RightDockWidgetArea, dock)
                 self.tabifyDockWidget(self.setting_dock, dock)
+            self.ui_theme_manager.apply_from_settings()
         dock = self.gray_window_dock
         dock.toggleViewAction().setEnabled(True)
         dock.show()
@@ -1509,7 +1511,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         gray_16bit = cv_img.ndim == 2 and cv_img.dtype == np.uint16
         if gray_16bit:
             if self.gray_window_dock is None and not self.isVisible():
-                from labelme.dlcv.gray_window import auto_window, window_to_uint8
+                from labelme.dlcv.widget.gray_window_dock import auto_window, window_to_uint8
 
                 self.pending_gray_image = cv_img
                 cv_img = window_to_uint8(cv_img, *auto_window(cv_img))
@@ -2006,6 +2008,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             dock.setVisible(True)
 
         def reset_all_view():
+            self.restore_gray_dock_position = False
             # 重置 docker 位置
             self.file_dock.setFloating(False)
             self.setting_dock.setFloating(False)
@@ -3013,19 +3016,26 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
 
     # ------------ 3D 视图 ------------
     def _init_3d_widget(self):
+        from labelme.dlcv.widget_25d_3d.o3dwidget import O3DWidget
         from labelme.dlcv.widget_25d_3d.manager import ProjManager
 
-        self.o3d_widget = None
+        self.o3d_widget = O3DWidget()
         self.proj_manager = ProjManager()
 
         old_center_widget = self.centralWidget()
         # 创建QSplitter
         splitter = QtWidgets.QSplitter(QtCore.Qt.Horizontal)
+        splitter.addWidget(self.o3d_widget)
         splitter.addWidget(old_center_widget)
         self.setCentralWidget(splitter)
 
         # 不允许子控件被折叠到0
         splitter.setChildrenCollapsible(False)
+
+        if self.is_3d:
+            self.o3d_widget.show()
+        else:
+            self.o3d_widget.hide()
 
         self.parameter.child("proj_setting", "proj_type").sigValueChanged.connect(
             self.proj_type_changed
@@ -3034,19 +3044,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             self.settings.value("proj_type", ProjEnum.NORMAL)
         )
 
-        self.update_3d_visibility()
-
-    def update_3d_visibility(self):
-        if self.is_3d:
-            if self.o3d_widget is None:
-                from labelme.dlcv.widget_25d_3d.o3dwidget import O3DWidget
-
-                self.o3d_widget = O3DWidget()
-                self.centralWidget().insertWidget(0, self.o3d_widget)
-                self.__restore_splitter_sizes()
-            self.o3d_widget.show()
-        elif self.o3d_widget is not None:
-            self.o3d_widget.hide()
+        self.__restore_splitter_sizes()
 
     @property
     def is_3d(self) -> bool:
@@ -3058,7 +3056,10 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
 
     # 项目类型切换
     def proj_type_changed(self, param: Parameter, new_value: str):
-        self.update_3d_visibility()
+        if self.is_3d:
+            self.o3d_widget.show()
+        else:
+            self.o3d_widget.hide()
 
         # 2.5D模式切换处理
         was_2_5d = bool(self.proj_manager.is_2_5d)  # 检查之前是否是2.5D模式
@@ -3094,8 +3095,6 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         self.o3d_widget.display_with_path(gray_img_path, depth_img_path)
 
     def __store_splitter_sizes(self):
-        if self.o3d_widget is None:
-            return
         sizes = self.centralWidget().sizes()
         self.settings.setValue(
             "o3d_widget_splitter_sizes",
@@ -3111,6 +3110,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
 
 def init_backend_ws():
     """初始化全局 backend_ws 对象"""
+    import websocket
     import threading
     from labelme.utils import logger
     from labelme.dlcv.store import STORE
@@ -3119,12 +3119,6 @@ def init_backend_ws():
 
     def ws_thread():
         """在后台线程中保持 websocket 连接，最多自动重试 5 次"""
-        try:
-            import websocket
-        except ImportError as e:
-            logger.warning(f"WebSocket 加载失败: {e}")
-            return
-
         for attempt in range(5):
             ws = None
             try:

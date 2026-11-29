@@ -1,10 +1,14 @@
 """AI 模块导入时保留模型导出，并延迟加载下载和驱动库。"""
 
+import importlib
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import Mock
+
+import numpy as np
 
 import pytest
 
@@ -28,7 +32,7 @@ assert module.MODELS == [module.EfficientSamVitS]
 for name in ("get_rectangles_from_texts", "get_shapes_from_annotations",
              "non_maximum_suppression"):
     assert callable(exports[name]), name
-for name in ("gdown", "pynvml", "imgviz", "matplotlib"):
+for name in ("gdown", "pynvml", "imgviz", "matplotlib", "cv2", "shapely", "skimage"):
     assert not any(key == name or key.startswith(name + ".")
                    for key in sys.modules), name
 """
@@ -42,6 +46,7 @@ for name in ("gdown", "pynvml", "imgviz", "matplotlib"):
         text=True,
         encoding="utf-8",
         timeout=30,
+        creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -64,7 +69,7 @@ import labelme.dlcv.canvas
 sys.excepthook = sys.__excepthook__
 assert labelme.app.MODELS == [labelme.dlcv.ai.EfficientSamVitS]
 assert labelme.app.Canvas is labelme.dlcv.canvas.Canvas
-for name in ("gdown", "pynvml", "imgviz", "matplotlib"):
+for name in ("gdown", "pynvml", "imgviz", "matplotlib", "cv2", "shapely", "skimage"):
     assert not any(key == name or key.startswith(name + ".")
                    for key in sys.modules), name
 colormap = labelme.app.get_label_colormap()
@@ -86,6 +91,7 @@ assert actual_state[2:] == expected_state[2:]
         text=True,
         encoding="utf-8",
         timeout=30,
+        creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
     )
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -130,3 +136,27 @@ def test_label_sanity_reads_real_image(tmp_path, embedded):
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(AssertionError):
         assert_labelfile_sanity(str(path))
+
+
+@pytest.mark.parametrize('module', ['efficient_sam', 'segment_anything_model'])
+def test_mask_postprocessing(module):
+    from labelme.ai._utils import compute_polygon_from_mask
+
+    expected = np.zeros((12, 12), dtype=bool)
+    expected[2:8, 3:9] = True
+    scores = expected.astype(np.float32)
+    scores[10, 10] = 1
+    efficient = module == 'efficient_sam'
+    decoder = Mock()
+    output = scores[None, None, None] if efficient else scores[None, None]
+    decoder.run.return_value = (output, None, None)
+    model = importlib.import_module('labelme.ai.' + module)
+    mask = model._compute_mask_from_points(
+        decoder_session=decoder, image=np.zeros((12, 12, 3), dtype=np.uint8),
+        image_embedding=None, points=[[4, 4]], point_labels=[1],
+        **({} if efficient else {'image_size': 12}),
+    )
+    np.testing.assert_array_equal(mask, expected)
+    polygon = compute_polygon_from_mask(mask)
+    np.testing.assert_array_equal(polygon.min(axis=0), [3, 2])
+    np.testing.assert_array_equal(polygon.max(axis=0), [9, 8])

@@ -6,6 +6,7 @@ import uuid
 
 import numpy as np
 import PIL.Image
+import PIL.ImageDraw
 
 from labelme.logger import logger
 
@@ -18,8 +19,6 @@ def polygons_to_mask(img_shape, polygons, shape_type=None):
 
 
 def shape_to_mask(img_shape, points, shape_type=None, line_width=10, point_size=5):
-    import PIL.ImageDraw
-
     mask = np.zeros(img_shape[:2], dtype=np.uint8)
     mask = PIL.Image.fromarray(mask)
     draw = PIL.ImageDraw.Draw(mask)
