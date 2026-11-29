@@ -8,20 +8,16 @@ import labelme.dlcv.ai
 import labelme.dlcv.label_file
 import labelme.dlcv.shape
 
-sys.modules["labelme.shape"] = (
-    labelme.dlcv.shape
-)  # 使用 from xxx import 时形式导入时, 会导致无法替换, 所以使用 sys.modules
-sys.modules["labelme.ai"] = labelme.dlcv.ai  # 替换 ai 模块
-sys.modules["labelme.label_file"] = labelme.dlcv.label_file
+# 包属性与动态导入使用同一个模块。
+sys.modules["labelme.shape"] = labelme.shape = labelme.dlcv.shape
+sys.modules["labelme.ai"] = labelme.ai = labelme.dlcv.ai
+sys.modules["labelme.label_file"] = labelme.label_file = labelme.dlcv.label_file
 
 import labelme.dlcv.canvas
 import labelme.widgets
 
-# 旧模块替换, 注意每次写新模块时都要添加
-labelme.widgets.canvas = labelme.dlcv.canvas
+sys.modules["labelme.widgets.canvas"] = labelme.widgets.canvas = labelme.dlcv.canvas
 labelme.widgets.Canvas = labelme.dlcv.canvas.Canvas
-labelme.ai = labelme.dlcv.ai
-labelme.ai = labelme.dlcv.ai
 
 import cv2
 from pyqtgraph.parametertree import Parameter, ParameterTree

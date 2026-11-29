@@ -61,7 +61,13 @@ np.random.seed(12345)
 import labelme.dlcv.app
 import labelme.app
 import labelme.dlcv.canvas
+from importlib import import_module
 sys.excepthook = sys.__excepthook__
+for name in ("ai", "shape", "label_file", "widgets.canvas"):
+    parent, _, child = ("labelme." + name).rpartition(".")
+    override = import_module("labelme.dlcv." + child)
+    assert getattr(import_module(parent), child) is override
+    assert import_module("labelme." + name) is override
 assert labelme.app.MODELS == [labelme.dlcv.ai.EfficientSamVitS]
 assert labelme.app.Canvas is labelme.dlcv.canvas.Canvas
 for name in ("gdown", "pynvml", "imgviz", "matplotlib"):
