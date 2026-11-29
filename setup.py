@@ -33,7 +33,7 @@ def main():
         version=version,
         description="DLCV-Labelme AI",
         install_requires=[
-            "dlcv-core>=2026.10.8.6a0",
+            "dlcv-core>=2026.11.29.2a0",
             "pyqt-toast-notification",
             "open3d",
         ],
