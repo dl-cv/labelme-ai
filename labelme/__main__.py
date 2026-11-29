@@ -3,11 +3,9 @@ import os
 import sys
 from pathlib import Path
 
-# 判断是否是 python 启动
-if sys.argv[-1].endswith('.py'):
-    labelme_path = str(Path(__file__).parent.parent)
-    print(f"labelme_path: {labelme_path}")
-    sys.path.insert(0, labelme_path)
+# 直接运行源码文件时，从同一份源码导入 labelme。
+if not __package__ and sys.argv[0].endswith(".py"):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from labelme.logger import logger  # noqa: F401 先导入logger，防止未正常启动exe就报错
 
