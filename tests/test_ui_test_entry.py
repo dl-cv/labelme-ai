@@ -35,3 +35,16 @@ def test_ui_script_receives_its_own_arguments(tmp_path):
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "external_case_passed" in result.stdout
+
+
+def test_source_script_version_outside_repository(tmp_path):
+    from labelme import __appname__, __version__
+
+    entry = REPOSITORY / "labelme/__main__.py"
+    result = subprocess.run(
+        [sys.executable, "-I", "-X", "utf8", "-B", str(entry), "--version"],
+        cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", timeout=30,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert f"{__appname__} {__version__}" in result.stdout.splitlines()
