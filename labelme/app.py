@@ -9,7 +9,6 @@ import os.path as osp
 import re
 import webbrowser
 
-import natsort
 import numpy as np
 from qtpy import QtCore
 from qtpy import QtGui
@@ -2359,5 +2358,7 @@ class MainWindow(QtWidgets.QMainWindow):
                 if file.lower().endswith(tuple(extensions)):
                     relativePath = os.path.normpath(osp.join(root, file))
                     images.append(relativePath)
+        import natsort
+
         images = natsort.os_sorted(images)
         return images

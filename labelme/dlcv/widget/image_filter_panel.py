@@ -27,6 +27,7 @@ from qtpy import QtWidgets
 from qtpy.QtCore import Qt
 
 from labelme.dlcv import dlcv_tr
+from labelme.dlcv.file_tree_widget import make_filter_icon
 from labelme.dlcv.ui_style import get_image_filter_qss
 
 ACCENT_COLOR = "#2F6FED"
@@ -324,48 +325,6 @@ class ImageFilterScanThread(QtCore.QThread):
         if index is None:
             return
         self.sig_finished.emit(index)
-
-
-def _filter_icon(active: bool, size: int = 16) -> QtGui.QIcon:
-    key = (bool(active), int(size))
-    cached = _FILTER_ICON_CACHE.get(key)
-    if cached is not None:
-        return cached
-
-    color = QtGui.QColor(ACCENT_COLOR if active else "#4B5563")
-    pm = QtGui.QPixmap(size, size)
-    pm.fill(Qt.transparent)
-    painter = QtGui.QPainter(pm)
-    try:
-        painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
-        pen = QtGui.QPen(color)
-        pen.setWidthF(1.5)
-        pen.setCapStyle(Qt.RoundCap)
-        pen.setJoinStyle(Qt.RoundJoin)
-        painter.setPen(pen)
-        painter.setBrush(Qt.NoBrush)
-
-        s = float(size)
-        path = QtGui.QPainterPath()
-        path.moveTo(1.8, 3.0)
-        path.lineTo(s - 1.8, 3.0)
-        path.lineTo(s * 0.60, s * 0.56)
-        path.lineTo(s * 0.60, s - 2.4)
-        path.lineTo(s * 0.40, s - 2.4)
-        path.lineTo(s * 0.40, s * 0.56)
-        path.closeSubpath()
-        painter.drawPath(path)
-    finally:
-        painter.end()
-
-    icon = QtGui.QIcon(pm)
-    _FILTER_ICON_CACHE[key] = icon
-    return icon
-
-
-def make_filter_icon(active: bool = False, size: int = 16) -> QtGui.QIcon:
-    """文件树顶部“图像筛选”按钮用的漏斗图标。"""
-    return _filter_icon(active, size)
 
 
 def _check_icon(checked: bool, size: int = 18) -> QtGui.QIcon:

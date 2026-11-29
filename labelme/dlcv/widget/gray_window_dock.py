@@ -67,12 +67,14 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         self._timer.setInterval(40)
         self._timer.timeout.connect(self._emit_image)
 
+        self.histogram = None
+        self.histogram_focus = self._window
+
         panel = QtWidgets.QWidget(self)
         layout = QtWidgets.QVBoxLayout(panel)
         histogram_title = QtWidgets.QLabel("原图灰度直方图")
         histogram_title.setWordWrap(True)
         layout.addWidget(histogram_title)
-        self.histogram = None
         self.histogram_layout = QtWidgets.QVBoxLayout()
         layout.addLayout(self.histogram_layout)
         self.info = QtWidgets.QLabel()
@@ -133,6 +135,11 @@ class GrayWindowDock(QtWidgets.QDockWidget):
             self.gradient_tooltip = self.histogram.item.gradient.toolTip()
             self.histogram_layout.addWidget(self.histogram)
             self.histogram.levelsEdited.connect(self._histogram_levels_changed)
+            if self.raw_image is not None:
+                self.histogram.set_image(self.raw_image)
+                self.histogram.set_window(*self._window)
+                self.histogram.focus_window(*self.histogram_focus)
+            self.update_algorithm_controls()
 
     @staticmethod
     def _add_row(layout, title):
@@ -152,12 +159,10 @@ class GrayWindowDock(QtWidgets.QDockWidget):
     def set_image(self, image):
         self._timer.stop()
         self.nonlinear_result = None
-        self.algorithm_error.hide()
         supported = (image is not None and image.ndim == 2
                      and image.dtype in (np.dtype("uint8"), np.dtype("uint16")))
         self.raw_image = image if supported else None
-        if supported:
-            self.prepare_histogram()
+        self.algorithm_error.hide()
         if self.histogram is not None:
             self.histogram.set_image(self.raw_image)
         self.controls.setEnabled(supported)
@@ -176,7 +181,7 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         low, high = auto_window(image) if image.dtype == np.uint16 else (0, ceiling)
         self._reset_slider_range(low, high)
         self._set_window(low, high, emit=False)
-        self.histogram.focus_window(low, high)
+        self.focus_histogram(low, high)
         if self.nonlinear_selected and self.supports_nonlinear():
             self.process_nonlinear()
         self.update_algorithm_controls()
@@ -250,7 +255,8 @@ class GrayWindowDock(QtWidgets.QDockWidget):
             slider.setToolTip(f"滑块范围：{self._slider_range[0]}～{self._slider_range[1]}；"
                               "输入框支持完整位深范围，上下箭头可按 1 灰度级精调。")
         self._window = (low, high)
-        self.histogram.set_window(low, high)
+        if self.histogram is not None:
+            self.histogram.set_window(low, high)
         for widget, value in zip(widgets, (low, high, low, high)):
             widget.setValue(value)
         del blockers
@@ -301,6 +307,11 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         if image is not None:
             self.imageChanged.emit(image)
 
+    def focus_histogram(self, low, high):
+        self.histogram_focus = (low, high)
+        if self.histogram is not None:
+            self.histogram.focus_window(low, high)
+
     def auto_adjust(self):
         if self.nonlinear_selected and self.supports_nonlinear():
             self.process_nonlinear()
@@ -310,7 +321,7 @@ class GrayWindowDock(QtWidgets.QDockWidget):
             low, high = auto_window(self.raw_image)
             self._reset_slider_range(low, high)
             self._set_window(low, high)
-            self.histogram.focus_window(low, high)
+            self.focus_histogram(low, high)
 
     def reset_window(self):
         if self.raw_image is not None:
@@ -321,4 +332,4 @@ class GrayWindowDock(QtWidgets.QDockWidget):
             ceiling = int(np.iinfo(self.raw_image.dtype).max)
             self._slider_range = (0, ceiling)
             self._set_window(0, ceiling)
-            self.histogram.focus_window(0, ceiling)
+            self.focus_histogram(0, ceiling)

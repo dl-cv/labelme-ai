@@ -4,7 +4,6 @@ from pathlib import Path
 
 from dlcv_core.image_json import ImageJsonError, UnsupportedImageFormatError
 
-import natsort
 from ordered_set import OrderedSet
 from qtpy import QtCore, QtWidgets, QtGui
 from qtpy.QtCore import Qt
@@ -12,10 +11,49 @@ from qtpy.QtCore import Qt
 from labelme.dlcv.dlcv_translator import dlcv_tr
 from labelme.dlcv.label_file import has_image_json
 from labelme.dlcv.store import STORE
+from labelme.dlcv.ui_style import get_image_filter_toggle_qss
 from labelme.dlcv.widget.file_tree_filter import FileTreeFilter
 from labelme.dlcv.widget.file_tree_filter import TreeFilter
-from labelme.dlcv.widget.image_filter_panel import image_key
-from labelme.dlcv.widget.image_filter_widget import ImageFilterWidget
+
+
+FILTER_BUTTON_ICONS = {}
+
+
+def make_filter_icon(active: bool = False, size: int = 16) -> QtGui.QIcon:
+    key = (bool(active), int(size))
+    cached = FILTER_BUTTON_ICONS.get(key)
+    if cached is not None:
+        return cached
+
+    color = QtGui.QColor("#2F6FED" if active else "#4B5563")
+    pm = QtGui.QPixmap(size, size)
+    pm.fill(Qt.transparent)
+    painter = QtGui.QPainter(pm)
+    try:
+        painter.setRenderHint(QtGui.QPainter.Antialiasing, True)
+        pen = QtGui.QPen(color)
+        pen.setWidthF(1.5)
+        pen.setCapStyle(Qt.RoundCap)
+        pen.setJoinStyle(Qt.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.NoBrush)
+
+        s = float(size)
+        path = QtGui.QPainterPath()
+        path.moveTo(1.8, 3.0)
+        path.lineTo(s - 1.8, 3.0)
+        path.lineTo(s * 0.60, s * 0.56)
+        path.lineTo(s * 0.60, s - 2.4)
+        path.lineTo(s * 0.40, s - 2.4)
+        path.lineTo(s * 0.40, s * 0.56)
+        path.closeSubpath()
+        painter.drawPath(path)
+    finally:
+        painter.end()
+
+    icon = QtGui.QIcon(pm)
+    FILTER_BUTTON_ICONS[key] = icon
+    return icon
 
 
 def _has_embedded_annotation(image_path):
@@ -81,9 +119,7 @@ class _FileTreeWidget(QtWidgets.QTreeWidget):
         self._extensions = None  # 存储所有图片文件的扩展名 [".jpg", ".png", ".jpeg", ".bmp", ".tif", ".tiff", ".dng", ".webp"]
 
         # 过滤执行器：条件对象 + 应用到树上的逻辑统一在 TreeFilter 里
-        self._tree_filter = TreeFilter(
-            self, lambda: self._file_items, path_key=image_key
-        )
+        self._tree_filter = TreeFilter(self, lambda: self._file_items)
 
         # 设置图标
         self._folder_icon = self.style().standardIcon(
@@ -199,8 +235,11 @@ class _FileTreeWidget(QtWidgets.QTreeWidget):
             file_items.append([item_name, item_path, checked])
 
         # 对收集的项目进行自然排序
-        dir_items = natsort.os_sorted(dir_items, key=lambda x: x[0])
-        file_items = natsort.os_sorted(file_items, key=lambda x: x[0])
+        if len(dir_items) > 1 or len(file_items) > 1:
+            from natsort import os_sorted
+
+            dir_items = os_sorted(dir_items, key=lambda x: x[0])
+            file_items = os_sorted(file_items, key=lambda x: x[0])
 
         # 添加排序后的文件夹
         for item, item_path in dir_items:
@@ -777,6 +816,11 @@ class FileTreeWidget(QtWidgets.QWidget):
         self.image_filter_btn.setToolTip(dlcv_tr("按标注类别筛选图片"))
         self.image_filter_btn.setAccessibleName(dlcv_tr("图像筛选"))
 
+        self.image_filter_btn.setProperty("active", False)
+        self.image_filter_btn.setStyleSheet(get_image_filter_toggle_qss())
+        self.image_filter_btn.setIcon(make_filter_icon())
+        self.image_filter_btn.clicked.connect(self.open_filter_page)
+
         search_row = QtWidgets.QHBoxLayout()
         search_row.setContentsMargins(0, 0, 0, 0)
         search_row.setSpacing(6)
@@ -809,19 +853,13 @@ class FileTreeWidget(QtWidgets.QWidget):
         self.tree_widget.setObjectName("fileTree")
 
         # 图像筛选组件：与文件树共用同一块区域，展开时替换文件树
-        self.image_filter = ImageFilterWidget(
-            tree_widget=self.tree_widget,
-            owner=self,
-            toggle_button=self.image_filter_btn,
-            parent=self,
-        )
+        self.filter_page = None
+        self.filter_data_changed = False
         self._body_stack = QtWidgets.QStackedWidget(self)
         self._body_stack.setObjectName("fileTreeStack")
         self._body_stack.addWidget(self.tree_widget)
-        self._body_stack.addWidget(self.image_filter)
         self._body_stack.setCurrentWidget(self.tree_widget)
         self.layout.addWidget(self._body_stack)
-        self.image_filter.sig_open_changed.connect(self._on_filter_page_changed)
 
         # 连接搜索信号
         self.search_box.returnPressed.connect(self._on_search)
@@ -838,6 +876,24 @@ class FileTreeWidget(QtWidgets.QWidget):
 
     # ---------- 图像筛选（组件） ----------
 
+    @property
+    def image_filter(self):
+        if self.filter_page is None:
+            from labelme.dlcv.widget.image_filter_widget import ImageFilterWidget
+
+            self.filter_page = ImageFilterWidget(
+                self.tree_widget, self, self.image_filter_btn, self
+            )
+            self.image_filter_btn.clicked.disconnect(self.open_filter_page)
+            self._body_stack.addWidget(self.filter_page)
+            self.filter_page.sig_open_changed.connect(self._on_filter_page_changed)
+            if self.filter_data_changed:
+                self.filter_page.mark_data_changed()
+        return self.filter_page
+
+    def open_filter_page(self):
+        self.image_filter.open_page()
+
     def _on_filter_page_changed(self, is_open: bool):
         self._body_stack.setCurrentWidget(
             self.image_filter if is_open else self.tree_widget
@@ -851,29 +907,43 @@ class FileTreeWidget(QtWidgets.QWidget):
 
     def mark_category_dirty(self):
         """标注数据变化后通知图像筛选组件重新统计类别。"""
-        self.image_filter.mark_data_changed()
+        if self.filter_page is None:
+            self.filter_data_changed = True
+        else:
+            self.filter_page.mark_data_changed()
 
     def closeEvent(self, event):
-        self.image_filter.shutdown()
+        if self.filter_page is not None:
+            self.filter_page.shutdown()
         super().closeEvent(event)
 
     def set_root_dir(self, root_dir):
-        self.image_filter.reset_for_new_root()
+        self.filter_data_changed = False
+        if self.filter_page is not None:
+            self.filter_page.reset_for_new_root()
         self.tree_widget.reset_filter()
         self.tree_widget.set_root_dir(root_dir)
 
     def clear(self):
-        self.image_filter.reset_for_new_root()
+        self.filter_data_changed = False
+        if self.filter_page is not None:
+            self.filter_page.reset_for_new_root()
         self.tree_widget.reset_filter()
         self.tree_widget.clear()
 
+    def notify_filter_tree_changed(self):
+        if self.filter_page is None:
+            self.filter_data_changed = True
+        else:
+            self.filter_page.notify_tree_changed()
+
     def update_state(self):
         self.tree_widget.update_state()
-        self.image_filter.notify_tree_changed()
+        self.notify_filter_tree_changed()
 
     def refresh_directory(self):
         self.tree_widget.refresh_directory()
-        self.image_filter.notify_tree_changed()
+        self.notify_filter_tree_changed()
         self._apply_filters()
 
     def _on_delete_requested(self, file_paths: list[str]):
@@ -923,11 +993,16 @@ class FileTreeWidget(QtWidgets.QWidget):
             _clear_current_file_state(self.tree_widget)
         _show_delete_result_dialog(self, deleted_count, failed)
 
-        self.image_filter.notify_tree_changed()
+        self.notify_filter_tree_changed()
+
+    def category_filter_state(self):
+        if self.filter_page is None:
+            return (), None
+        return self.filter_page.filter_state()
 
     def _current_filter(self) -> FileTreeFilter:
         """根据界面状态和图像筛选组件状态组装统一过滤条件。"""
-        categories, index = self.image_filter.filter_state()
+        categories, index = self.category_filter_state()
         return FileTreeFilter(
             search_text=self.search_box.text().strip(),
             show_annotated=self.show_annotated_checkbox.isChecked(),
@@ -965,7 +1040,7 @@ class FileTreeWidget(QtWidgets.QWidget):
                       show_annotated: bool = False,
                       show_unannotated: bool = False):
         """兼容外部直接调用：用传入条件 + 当前类别筛选状态重新过滤。"""
-        categories, index = self.image_filter.filter_state()
+        categories, index = self.category_filter_state()
         self.tree_widget.set_filter(
             FileTreeFilter(
                 search_text=search_text,

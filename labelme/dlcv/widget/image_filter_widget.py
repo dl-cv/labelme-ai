@@ -19,7 +19,6 @@ from qtpy import QtCore
 
 from labelme.dlcv import dlcv_tr
 from labelme.dlcv.store import STORE
-from labelme.dlcv.ui_style import get_image_filter_toggle_qss
 from labelme.dlcv.widget.image_filter_panel import ImageFilterPanel
 from labelme.dlcv.widget.image_filter_panel import ImageFilterScanThread
 from labelme.dlcv.widget.image_filter_panel import make_filter_icon
@@ -43,8 +42,6 @@ class ImageFilterWidget(ImageFilterPanel):
         self._tree = tree_widget
         self._owner = owner
         self._toggle_button = toggle_button
-        # 按钮样式随组件生效，不依赖全局主题。
-        self._toggle_button.setStyleSheet(get_image_filter_toggle_qss())
 
         self._index = None  # ImageFilterIndex | None
         self._dirty = False

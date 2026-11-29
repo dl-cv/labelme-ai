@@ -74,6 +74,7 @@ def test_auto_uses_object_peak_instead_of_edge_tail():
 def test_crossing_slider_preserves_width_and_precise_input(qtbot):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.arange(23317, 25317, dtype=np.uint16).reshape(40, 50)
     dock.set_image(raw)
     assert dock.minimum_slider.maximum() - dock.minimum_slider.minimum() < 6000
@@ -92,6 +93,7 @@ def test_crossing_slider_preserves_width_and_precise_input(qtbot):
 def test_slider_reaches_raw_maximum_after_auto_adjust(qtbot):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.full((100, 100), 40000, np.uint16)
     raw[:20] = np.arange(2000, dtype=np.uint16).reshape(20, 100) + 16296
     dock.set_image(raw)
@@ -111,6 +113,7 @@ def test_slider_reaches_raw_maximum_after_auto_adjust(qtbot):
 def test_default_histogram_zoom_focuses_window_without_limiting_controls(qtbot):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.full((100, 100), 40000, np.uint16)
     raw[:20] = np.arange(2000, dtype=np.uint16).reshape(20, 100) + 13046
     dock.set_image(raw)
@@ -140,6 +143,7 @@ def test_default_histogram_zoom_focuses_window_without_limiting_controls(qtbot):
 def test_histogram_counts_raw_pixels_and_caches_while_adjusting(qtbot, dtype):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.array([[0, 0, 10], [20, 20, 20]], dtype=dtype)
     original = raw.copy()
     dock.set_image(raw)
@@ -185,11 +189,34 @@ def test_histogram_is_not_created_without_grayscale_image(qtbot, image):
 
 
 @pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
-def test_histogram_is_created_on_first_grayscale_image_and_reused(qtbot, dtype):
+def test_hidden_grayscale_renders_only_the_latest_image_when_opened(qtbot, dtype):
+    dock = GrayWindowDock()
+    qtbot.addWidget(dock)
+    first = np.array([[10, 12]], dtype=dtype)
+    second = np.array([[0, 30, 40]], dtype=dtype)
+    dock.set_image(first)
+    dock.set_image(second)
+    dock.minimum_spin.setValue(5)
+    dock.maximum_spin.setValue(35)
+    np.testing.assert_array_equal(dock.display_image(), window_to_uint8(second, 5, 35))
+    assert dock.histogram is None
+    dock.show()
+    qtbot.waitUntil(lambda: dock.histogram is not None)
+    assert dock.histogram.counts.sum() == second.size
+    np.testing.assert_array_equal(dock.histogram.source_image.image, second)
+    assert dock.histogram.window == (5, 35)
+    original_focus = auto_window(second) if dtype == np.uint16 else (0, 255)
+    visible_range = dock.histogram.item.getHistogramRange()
+    assert visible_range[1] >= original_focus[1]
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
+def test_visible_histogram_updates_on_grayscale_image_and_is_reused(qtbot, dtype):
     import pyqtgraph as pg
 
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     image = np.array([[0, 0, 10], [20, 20, 20]], dtype=dtype)
 
     dock.set_image(image)
@@ -223,6 +250,7 @@ def test_official_histogram_handles_sync_with_controls_and_raw_image(qtbot):
 
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.arange(23317, 25317, dtype=np.uint16).reshape(40, 50)
     dock.set_image(raw)
     histogram = dock.histogram
@@ -263,6 +291,7 @@ def test_official_histogram_handles_sync_with_controls_and_raw_image(qtbot):
 def test_histogram_keeps_background_and_handles_constant_image(qtbot):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.full((100, 100), 40000, np.uint16)
     raw[:20] = np.arange(2000, dtype=np.uint16).reshape(20, 100) + 23317
     dock.set_image(raw)
@@ -279,6 +308,7 @@ def test_histogram_keeps_background_and_handles_constant_image(qtbot):
 def test_dock_controls_and_image_switch(qtbot):
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     assert not dock.controls.isEnabled()
     raw = np.array([[0, 21300, 22062, 65535]], np.uint16)
     dock.set_image(raw)
@@ -321,6 +351,7 @@ def test_nonlinear_selection_caches_and_keeps_algorithm_across_images(qtbot, mon
     monkeypatch.setattr(nonlinear, "NonlinearPreprocessor", TrackedProcessor)
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.full((96, 96), 40000, np.uint16)
     raw[10:74] = np.random.default_rng(42).integers(20600, 21100, (64, 96))
     original = raw.copy()
@@ -390,6 +421,7 @@ def test_nonlinear_error_reports_default_and_closes_processor(qtbot, monkeypatch
     monkeypatch.setitem(sys.modules, "dlcv_core.image.nonlinear", module)
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
+    dock.show()
     raw = np.array([[0, 21000, 23000, 40000]], np.uint16)
     default = dock.set_image(raw)
     assert dock.algorithm_error.isHidden()
