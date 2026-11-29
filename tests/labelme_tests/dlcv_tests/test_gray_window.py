@@ -1,6 +1,7 @@
 """灰度显示窗的像素、Qt 控件及真实主窗回归。"""
 import hashlib
 import sys
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -257,8 +258,113 @@ def test_dock_controls_and_image_switch(qtbot):
     assert dock.display_image().tolist() == [[0, 10, 255]]
 
 
+def test_nonlinear_selection_caches_and_keeps_algorithm_across_images(qtbot, monkeypatch):
+    nonlinear = pytest.importorskip("dlcv_core.image.nonlinear")
+    reference = nonlinear.NonlinearPreprocessor(workers=1)
+    calls = []
+    closed = []
+
+    class TrackedProcessor(nonlinear.NonlinearPreprocessor):
+        def __call__(self, image):
+            calls.append(image)
+            return super().__call__(image)
+
+        def close(self):
+            super().close()
+            closed.append(True)
+
+    monkeypatch.setattr(nonlinear, "NonlinearPreprocessor", TrackedProcessor)
+    dock = GrayWindowDock()
+    qtbot.addWidget(dock)
+    raw = np.full((96, 96), 40000, np.uint16)
+    raw[10:74] = np.random.default_rng(42).integers(20600, 21100, (64, 96))
+    original = raw.copy()
+    assert [dock.algorithm_combo.itemText(i) for i in range(2)] == ["默认", "非线性"]
+    default = dock.set_image(raw)
+    np.testing.assert_array_equal(default, window_to_uint8(raw, *auto_window(raw)))
+    assert not calls
+    with qtbot.waitSignal(dock.imageChanged, timeout=1000) as signal:
+        dock.algorithm_combo.setCurrentIndex(1)
+    expected = reference(raw)
+    np.testing.assert_array_equal(signal.args[0], expected)
+    assert np.any(expected != default)
+    assert dock.display_image() is signal.args[0]
+    assert dock.display_image() is signal.args[0]
+    assert dock.raw_image is raw
+    assert dock.histogram.counts.sum() == raw.size
+    assert not dock.minimum_spin.isEnabled()
+    assert not dock.histogram.item.region.isVisible()
+    assert len(calls) == 1 and calls[0] is raw
+    assert closed == [True]
+
+    dock.auto_button.click()
+    np.testing.assert_array_equal(dock.display_image(), expected)
+    assert len(calls) == 2 and calls[1] is raw
+    assert closed == [True, True]
+    np.testing.assert_array_equal(raw, original)
+
+    gray8 = np.array([[0, 10, 255]], np.uint8)
+    np.testing.assert_array_equal(dock.set_image(gray8), gray8)
+    assert not dock.algorithm_combo.isEnabled()
+    assert dock.algorithm_combo.currentText() == "默认"
+    assert dock.minimum_spin.isEnabled()
+    assert dock.histogram.item.region.isVisible()
+    assert dock.set_image(np.zeros((32, 32, 3), np.uint8)) is None
+    assert not dock.controls.isEnabled()
+    assert len(calls) == 2
+
+    next_raw = raw.copy()
+    next_raw[10:74] += 800
+    np.testing.assert_array_equal(dock.set_image(next_raw), reference(next_raw))
+    assert dock.algorithm_combo.currentText() == "非线性"
+    assert len(calls) == 3 and calls[2] is next_raw
+    assert closed == [True, True, True]
+    dock.reset_button.click()
+    assert dock.algorithm_combo.currentText() == "默认"
+    assert dock.minimum_spin.isEnabled()
+    assert dock.histogram.item.region.isVisible()
+    np.testing.assert_array_equal(dock.display_image(), window_to_uint8(next_raw, 0, 65535))
+
+
+@pytest.mark.parametrize("available", [False, True])
+def test_nonlinear_error_reports_default_and_closes_processor(qtbot, monkeypatch, available):
+    closed = []
+
+    class FailingProcessor:
+        def __init__(self, background_value, workers):
+            assert background_value == 40000
+            assert workers == 8
+
+        def __call__(self, image):
+            raise RuntimeError("测试处理错误")
+
+        def close(self):
+            closed.append(True)
+
+    module = SimpleNamespace(NonlinearPreprocessor=FailingProcessor) if available else None
+    monkeypatch.setitem(sys.modules, "dlcv_core.image.nonlinear", module)
+    dock = GrayWindowDock()
+    qtbot.addWidget(dock)
+    raw = np.array([[0, 21000, 23000, 40000]], np.uint16)
+    default = dock.set_image(raw)
+    assert dock.algorithm_error.isHidden()
+    with qtbot.waitSignal(dock.imageChanged, timeout=1000) as signal:
+        dock.algorithm_combo.setCurrentIndex(1)
+    assert dock.algorithm_combo.currentText() == "默认"
+    assert not dock.algorithm_error.isHidden()
+    reason = "测试处理错误" if available else "请更新 dlcv_core"
+    assert reason in dock.algorithm_error.text()
+    assert dock.minimum_spin.isEnabled()
+    assert dock.histogram.item.region.isVisible()
+    assert closed == ([True] if available else [])
+    np.testing.assert_array_equal(signal.args[0], default)
+
+
 @pytest.mark.gui
-def test_real_window_preserves_annotations_view_and_raw_tiff(qtbot, monkeypatch, tmp_path):
+@pytest.mark.parametrize("nonlinear", [False, True])
+def test_real_window_preserves_annotations_view_and_raw_tiff(qtbot, monkeypatch, tmp_path, nonlinear):
+    if nonlinear:
+        pytest.importorskip("dlcv_core.image.nonlinear")
     from labelme.config import get_config
     from labelme.dlcv.app import MainWindow
     from labelme.dlcv.shape import Shape
@@ -300,9 +406,19 @@ def test_real_window_preserves_annotations_view_and_raw_tiff(qtbot, monkeypatch,
         selected = window.canvas.selectedShapes[:]
         backups = list(window.canvas.shapesBackups)
         dirty = window.dirty
-        dock.minimum_spin.setValue(21300)
-        with qtbot.waitSignal(dock.imageChanged, timeout=1000):
-            dock.maximum_spin.setValue(22062)
+        if nonlinear:
+            previous = window.image.copy()
+            with qtbot.waitSignal(dock.imageChanged, timeout=1000):
+                dock.algorithm_combo.setCurrentIndex(1)
+            assert dock.algorithm_combo.currentText() == "非线性"
+            assert window.image != previous
+            assert window.image.pixelColor(122, 127).red() == dock.display_image()[127, 122]
+        else:
+            dock.minimum_spin.setValue(21300)
+            with qtbot.waitSignal(dock.imageChanged, timeout=1000):
+                dock.maximum_spin.setValue(22062)
+            assert window.image.pixelColor(0, 0).red() == 0
+            assert window.image.pixelColor(255, 255).red() == 255
         assert window.canvas.shapes == shapes
         assert window.canvas.shapes[0] is shape
         assert window.canvas.selectedShapes == selected
@@ -311,8 +427,6 @@ def test_real_window_preserves_annotations_view_and_raw_tiff(qtbot, monkeypatch,
         assert window.canvas.offset == QtCore.QPointF(7, 9)
         assert window.dirty == dirty
         assert window.canvas.pixmap.size() == window.image.size()
-        assert window.image.pixelColor(0, 0).red() == 0
-        assert window.image.pixelColor(255, 255).red() == 255
         assert hashlib.sha256(path.read_bytes()).digest() == original_hash
         np.testing.assert_array_equal(dock.raw_image, raw)
 
