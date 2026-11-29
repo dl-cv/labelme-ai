@@ -108,8 +108,6 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         self.algorithm_error.setTextFormat(QtCore.Qt.PlainText)
         self.algorithm_error.setWordWrap(True)
         controls_layout.addWidget(self.algorithm_error)
-        self.histogram_tooltip = self.histogram.toolTip()
-        self.gradient_tooltip = self.histogram.item.gradient.toolTip()
         layout.addWidget(self.controls)
         layout.addStretch()
         # 同组页签共用最小高度，灰度控件通过滚动保持可访问，避免撑高主窗口。
@@ -131,6 +129,8 @@ class GrayWindowDock(QtWidgets.QDockWidget):
             from labelme.dlcv.widget.gray_histogram import GrayHistogram
 
             self.histogram = GrayHistogram()
+            self.histogram_tooltip = self.histogram.toolTip()
+            self.gradient_tooltip = self.histogram.item.gradient.toolTip()
             self.histogram_layout.addWidget(self.histogram)
             self.histogram.levelsEdited.connect(self._histogram_levels_changed)
 
@@ -193,6 +193,8 @@ class GrayWindowDock(QtWidgets.QDockWidget):
         del blocker
         self.algorithm_combo.setEnabled(supported)
         self.window_controls.setEnabled(not active)
+        if self.histogram is None:
+            return
         self.histogram.item.region.setMovable(not active)
         self.histogram.item.region.setVisible(self.raw_image is not None and not active)
         self.histogram.setToolTip("原图全部像素的线性直方图。" if active else self.histogram_tooltip)
