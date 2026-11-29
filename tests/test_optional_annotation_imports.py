@@ -13,7 +13,7 @@ import pytest
 
 @pytest.mark.parametrize('entries', [
     ('labelme.shape', 'labelme.dlcv.shape', 'labelme.ai', 'labelme.dlcv.ai', 'labelme.dlcv.canvas'),
-    ('labelme.__main__',),
+    ('labelme.__main__', 'labelme.dlcv.app'),
 ])
 def test_annotation_module_imports_in_clean_process(tmp_path, entries):
     code = """
