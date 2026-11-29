@@ -31,6 +31,42 @@ def make_dock():
     return parent, dock, config
 
 
+def test_dock_builds_one_ai_model_selector(qapp):
+    parent, dock, _ = make_dock()
+    try:
+        selectors = [
+            box for box in dock.findChildren(QtWidgets.QComboBox)
+            if not dock.parameter_tree.isAncestorOf(box)
+        ]
+        assert selectors == [dock.selectAiModelComboBox]
+        assert dock.widget().isAncestorOf(dock.selectAiModelComboBox)
+    finally:
+        parent.close()
+        parent.deleteLater()
+        qapp.processEvents()
+
+
+def test_first_window_has_editable_settings(qtbot):
+    from labelme.dlcv.app import MainWindow
+
+    window = MainWindow(config=get_config())
+    qtbot.addWidget(window)
+    window.show()
+    tree = window.setting_dock.parameter_tree
+    assert not tree.viewport().visibleRegion().isEmpty()
+    assert window.parameter is window.setting_dock.parameter
+    groups = {group.name(): group for group in window.parameter.children()}
+    assert set(groups) == {"proj_setting", "other_setting", "label_setting", "auto_setting"}
+    items = {item.param: item for item in tree.listAllItems() if hasattr(item, "param")}
+    for group in groups.values():
+        for setting in group.children():
+            assert setting in items
+    label = groups["other_setting"].child("display_shape_label")
+    checked = label.value()
+    items[label].widget.click()
+    assert label.value() is not checked
+
+
 def test_external_json_setting_is_not_available(qapp):
     parent, dock, config = make_dock()
     try:

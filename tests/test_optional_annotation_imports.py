@@ -23,6 +23,7 @@ try:
         importlib.import_module(entry)
         loaded = [name for name in sys.modules if name.partition('.')[0] in {'cv2', 'shapely', 'skimage'}]
         assert not loaded, (entry, loaded)
+        assert not {'PIL.ImageOps', 'PIL.ImageDraw', 'PIL.ImageEnhance'}.intersection(sys.modules), entry
 finally:
     sys.excepthook = sys.__excepthook__
 """

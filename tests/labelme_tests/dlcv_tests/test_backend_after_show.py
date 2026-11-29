@@ -15,7 +15,7 @@ def test_backend_starts_with_window_visible(qtbot, monkeypatch):
     observed = []
     monkeypatch.setattr(sys, "argv", ["labelme"])
     monkeypatch.setattr(entry.QtWidgets, "QApplication", lambda argv: app)
-    monkeypatch.setattr(entry, "MainWindow", lambda **kwargs: window)
+    monkeypatch.setattr("labelme.dlcv.app.MainWindow", lambda **kwargs: window)
 
     def check_backend():
         loop = asyncio.get_running_loop()
