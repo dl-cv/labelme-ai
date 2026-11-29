@@ -13,8 +13,10 @@ import argparse
 import codecs
 import logging
 
+from qtpy import QtCore, QtGui, QtWidgets
 
-def prepare_window_text(QtCore, QtGui):
+
+def prepare_window_text():
     # QImageReader 在 Qt 中排第一行字时会释放 GIL，主线程可以同时导入窗口模块。
     data = QtCore.QBuffer()
     data.setData(b'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
@@ -119,23 +121,21 @@ def main():
         print("{0} {1}".format(__appname__, __version__))
         sys.exit(0)
 
-    from concurrent.futures import ThreadPoolExecutor
-    from importlib import import_module
-
-    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="window-startup") as pool:
-        if sys.platform == "win32" and "PIL.Image" not in sys.modules:
-            # Pillow 会加载 NumPy，两者都不需要 Qt，可以和 Qt 同时加载。
-            pool.submit(import_module, "PIL.Image")
-        from qtpy import QtCore, QtGui, QtWidgets
-
-        app = QtWidgets.QApplication(sys.argv)
-        if sys.platform == "win32":
-            pool.submit(prepare_window_text, QtCore, QtGui)
+    app = QtWidgets.QApplication(sys.argv)
+    worker = None
+    if sys.platform == "win32":
+        from threading import Thread
+        worker = Thread(target=prepare_window_text, name="window-text")
+        worker.start()
+    try:
         from labelme.logger import logger
         from labelme import __appname__
         from labelme.config import get_config
         from labelme.dlcv.app import MainWindow
         from labelme.utils import newIcon
+    finally:
+        if worker is not None:
+            worker.join()
 
     logger.setLevel(getattr(logging, args.logger_level.upper()))
 

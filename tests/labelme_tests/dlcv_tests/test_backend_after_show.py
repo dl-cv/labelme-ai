@@ -14,7 +14,7 @@ def test_backend_starts_with_window_visible(qtbot, monkeypatch):
     qtbot.addWidget(window)
     observed = []
     monkeypatch.setattr(sys, "argv", ["labelme"])
-    monkeypatch.setattr(QtWidgets, "QApplication", lambda argv: app)
+    monkeypatch.setattr(entry.QtWidgets, "QApplication", lambda argv: app)
     monkeypatch.setattr("labelme.dlcv.app.MainWindow", lambda **kwargs: window)
 
     def check_backend():
