@@ -9,14 +9,18 @@ import labelme.dlcv.label_file
 import labelme.dlcv.shape
 
 # 包属性与动态导入使用同一个模块。
-sys.modules["labelme.shape"] = labelme.shape = labelme.dlcv.shape
-sys.modules["labelme.ai"] = labelme.ai = labelme.dlcv.ai
-sys.modules["labelme.label_file"] = labelme.label_file = labelme.dlcv.label_file
+sys.modules["labelme.shape"] = labelme.dlcv.shape
+labelme.shape = labelme.dlcv.shape
+sys.modules["labelme.ai"] = labelme.dlcv.ai
+labelme.ai = labelme.dlcv.ai
+sys.modules["labelme.label_file"] = labelme.dlcv.label_file
+labelme.label_file = labelme.dlcv.label_file
 
 import labelme.dlcv.canvas
 import labelme.widgets
 
-sys.modules["labelme.widgets.canvas"] = labelme.widgets.canvas = labelme.dlcv.canvas
+sys.modules["labelme.widgets.canvas"] = labelme.dlcv.canvas
+labelme.widgets.canvas = labelme.dlcv.canvas
 labelme.widgets.Canvas = labelme.dlcv.canvas.Canvas
 
 import cv2
