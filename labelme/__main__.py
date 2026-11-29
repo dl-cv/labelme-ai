@@ -188,13 +188,6 @@ def main():
 
     start_backend()
 
-    # 初始化 WebSocket 连接（同步调用）
-    try:
-        from labelme.dlcv.app import init_backend_ws
-        init_backend_ws()
-    except Exception as e:
-        logger.error(f"WebSocket initialization failed: {e}")
-
     from labelme.dlcv.store import STORE
     translator = QtCore.QTranslator()
     STORE.q_translator = translator
@@ -232,11 +225,25 @@ def main():
 
 def start_backend():
     """启动后端服务"""
+    import threading
+    from labelme.dlcv.app import init_backend_ws
+
+    # 私有模块在建窗前读取品牌设置，工作线程只负责启动进程和连接。
     try:
         from labelme.private.dlcv_ai_widget import start_server
-        start_server()
     except Exception as e:
         logger.debug(f"后端启动失败: {e}")
+        start_server = None
+
+    def start_services():
+        if start_server is not None:
+            try:
+                start_server()
+            except Exception as e:
+                logger.debug(f"后端启动失败: {e}")
+        init_backend_ws()
+
+    threading.Thread(target=start_services, daemon=True).start()
 
 
 # this main block is required to generate executable by pyinstaller

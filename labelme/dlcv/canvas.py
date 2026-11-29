@@ -1,7 +1,5 @@
 import math  # 添加math模块导入
 
-from shapely import Polygon, Point, LineString, MultiPolygon
-
 from labelme.dlcv.shape import ShapeType
 from labelme.dlcv.shape_render import ShapeRenderSettings
 from labelme.dlcv.zoom_preview import paint_zoom_preview
@@ -199,6 +197,8 @@ class CustomCanvas(Canvas):
         if self.current:
             if len(self.current) <= 2:
                 return
+            from shapely import Polygon, Point, LineString, MultiPolygon
+
             visible_dict = self.visible
 
             line_geo = LineString(self.current.get_points_pos())
@@ -1251,9 +1251,6 @@ class Canvas(CustomCanvas):
                         # 使用numpy和OpenCV生成更精确的边缘轮廓
                         import cv2
                         import numpy as np
-                        from shapely.geometry import Polygon as ShapelyPolygon
-                        from shapely.geometry import Point as ShapelyPoint
-                        from shapely.geometry import LineString as ShapelyLineString
 
                         # 获取图像尺寸
                         img_width = self.pixmap.width()
@@ -1394,6 +1391,8 @@ class Canvas(CustomCanvas):
                                     brush_points = new_points
 
                             if len(brush_points) >= 1:
+                                from shapely.geometry import Polygon as ShapelyPolygon
+
                                 # 首先尝试找到与画笔路径相交的第一个多边形
                                 # 创建画笔轮廓的Shapely对象
                                 brush_polygon = ShapelyPolygon([

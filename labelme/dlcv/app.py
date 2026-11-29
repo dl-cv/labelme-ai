@@ -23,7 +23,6 @@ labelme.widgets.Canvas = labelme.dlcv.canvas.Canvas
 labelme.ai = labelme.dlcv.ai
 labelme.ai = labelme.dlcv.ai
 
-import cv2
 from pyqtgraph.parametertree import Parameter, ParameterTree
 from PIL import ImageFile, Image
 import yaml
@@ -35,9 +34,6 @@ from labelme.dlcv.utils_func import notification, normalize_16b_gray_to_uint8, T
 from labelme.dlcv.store import STORE
 from labelme.dlcv import dlcv_tr
 from labelme.utils.qt import removeAction, newIcon
-from shapely.geometry import Polygon, LineString
-from shapely.ops import split
-from shapely.validation import explain_validity
 from labelme.dlcv.shape import ShapeType
 from labelme.utils import print_time  # noqa
 from labelme.dlcv.utils.drag_drop import get_drop_target
@@ -643,6 +639,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             self.gray_window_dock.set_image(None)
 
     def _on_gray_window_changed(self, gray_image):
+        import cv2
         from labelme.utils.image import numpy_to_qimage
 
         self._cv_rgb_img = cv2.cvtColor(gray_image, cv2.COLOR_GRAY2RGB)
@@ -1448,6 +1445,8 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
                 dlcv_tr("文件大小为0"),
             )
             return True
+
+        import cv2
 
         try:
             if osp.getsize(file_path) < 100000000:
@@ -2532,6 +2531,8 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         if len(np.unique(polygon_points, axis=0)) < 3:
             return None
 
+        import cv2
+
         mask = np.zeros((image_height, image_width), dtype=np.uint8)
         cv2.fillPoly(mask, [polygon_points.reshape(-1, 1, 2)], 1)
         if int(mask.sum()) == 0:
@@ -2565,6 +2566,8 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         points_pos = shape.get_points_pos()
         if len(points_pos) < 3:
             return None
+
+        from shapely.geometry import Polygon
 
         polygon = Polygon(points_pos)
         if not polygon.is_valid:
@@ -2644,6 +2647,8 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             if shape.shape_type == ShapeType.POLYGON:
                 if len(points_pos) < 3:
                     return False
+                from shapely.geometry import Polygon
+
                 polygon = Polygon(points_pos)
                 return polygon.is_valid
             return True
@@ -2678,8 +2683,12 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
                     )
                     continue
 
+                from shapely.geometry import Polygon
+
                 polygon = Polygon(points_pos)
                 if not polygon.is_valid:
+                    from shapely.validation import explain_validity
+
                     reason = explain_validity(polygon)
                     invalid_shapes.append(shape)
                     invalid_json.append(
@@ -3061,7 +3070,6 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
 
 def init_backend_ws():
     """初始化全局 backend_ws 对象"""
-    import websocket
     import threading
     from labelme.utils import logger
     from labelme.dlcv.store import STORE
@@ -3070,6 +3078,12 @@ def init_backend_ws():
 
     def ws_thread():
         """在后台线程中保持 websocket 连接，最多自动重试 5 次"""
+        try:
+            import websocket
+        except ImportError as e:
+            logger.warning(f"WebSocket 加载失败: {e}")
+            return
+
         for attempt in range(5):
             ws = None
             try:

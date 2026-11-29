@@ -1,5 +1,4 @@
 import numpy as np
-import skimage
 
 from labelme.logger import logger
 
@@ -11,14 +10,16 @@ def _get_contour_length(contour):
 
 
 def compute_polygon_from_mask(mask):
-    contours = [contour - 0.5 for contour in skimage.measure.find_contours(np.pad(mask, pad_width=1), level=0.5)]
+    from skimage.measure import approximate_polygon, find_contours
+
+    contours = [contour - 0.5 for contour in find_contours(np.pad(mask, pad_width=1), level=0.5)]
     if len(contours) == 0:
         logger.warning("No contour found, so returning empty polygon.")
         return np.empty((0, 2), dtype=np.float32)
 
     contour = max(contours, key=_get_contour_length)
     POLYGON_APPROX_TOLERANCE = 0.004
-    polygon = skimage.measure.approximate_polygon(
+    polygon = approximate_polygon(
         coords=contour,
         tolerance=np.ptp(contour, axis=0).max() * POLYGON_APPROX_TOLERANCE,
     )
