@@ -186,8 +186,6 @@ def main():
     #     with open('translate/zh_CN.py', 'w') as tf:
     #         tf.write(f"translate_data = {repr(x)}")
 
-    start_backend()
-
     from labelme.dlcv.store import STORE
     translator = QtCore.QTranslator()
     STORE.q_translator = translator
@@ -211,11 +209,12 @@ def main():
     win.show()
     win.raise_()
 
-
     from qasync import QEventLoop
 
     loop = QEventLoop(app)
     asyncio.set_event_loop(loop)
+    # 主窗口显示后再自动启动 AI，避免后端进程与主窗口同时加载依赖。
+    loop.call_soon(start_backend)
 
     with loop:
         loop.run_forever()
@@ -228,7 +227,6 @@ def start_backend():
     import threading
     from labelme.dlcv.app import init_backend_ws
 
-    # 私有模块在建窗前读取品牌设置，工作线程只负责启动进程和连接。
     try:
         from labelme.private.dlcv_ai_widget import start_server
     except Exception as e:
