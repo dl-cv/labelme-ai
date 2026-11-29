@@ -801,6 +801,9 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
     # https://bbs.dlcv.ai/t/topic/94
     def closeEvent(self, event):
         super().closeEvent(event)
+        if not event.isAccepted():
+            return
+        self.settings.setValue("window/geometry", self.saveGeometry())
         self.settings.setValue("lastOpenDir", self.lastOpenDir)
         self._resume_controller.persist()
 
