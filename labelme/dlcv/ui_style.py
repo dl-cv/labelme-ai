@@ -40,6 +40,10 @@ QMenuBar::item:pressed {{
     background: {accent};
     color: #FFFFFF;
 }}
+QMenuBar::item:disabled {{
+    color: #6B7280;
+    background: transparent;
+}}
 
 QMenu {{
     background: #FFFFFF;

@@ -758,8 +758,66 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             logger.error(traceback.format_exc())
         # endregion
 
-        # 尾部分隔线（预留未来扩展）
+        # 尾部分隔线
         self.menus.setting.addSeparator()
+
+        if sys.platform == "win32":
+            self.actions.repair_open_with = QtWidgets.QAction(
+                dlcv_tr("修复打开方式"), self
+            )
+            self.actions.repair_open_with.triggered.connect(
+                self.on_repair_open_with_clicked
+            )
+            self.menus.setting.addAction(self.actions.repair_open_with)
+
+        # 在顶部菜单栏“系统设置”右侧显示当前版本号（无下拉选项）
+        version_str = str(__version__).strip()
+        version_label = version_str if version_str.startswith(("v", "V")) else f"v{version_str}"
+        self.actions.menu_version = QtWidgets.QAction(version_label, self)
+        self.actions.menu_version.setEnabled(False)
+        self.menuBar().addAction(self.actions.menu_version)
+
+    def on_repair_open_with_clicked(self):
+        import threading
+        from labelme.dlcv.context_menu_repair import repair_labelme_context_menu
+
+        action = getattr(self.actions, "repair_open_with", None)
+        if action is not None:
+            action.setEnabled(False)
+
+        title = dlcv_tr("使用 LabelmeAI 打开")
+
+        def worker():
+            try:
+                result = repair_labelme_context_menu(title=title, translate=dlcv_tr)
+            except Exception as error:
+                from labelme.dlcv.context_menu_repair import MenuRepairResult
+                result = MenuRepairResult(
+                    False,
+                    "error",
+                    dlcv_tr("修复打开方式失败：{error}").format(error=error),
+                )
+            QtCore.QTimer.singleShot(
+                0, self, lambda res=result: self.on_repair_open_with_finished(res)
+            )
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def on_repair_open_with_finished(self, result):
+        action = getattr(self.actions, "repair_open_with", None)
+        if action is not None:
+            action.setEnabled(True)
+        preset_map = {
+            "success": ToastPreset.SUCCESS,
+            "warning": ToastPreset.WARNING,
+            "error": ToastPreset.ERROR,
+        }
+        notification(
+            dlcv_tr("修复打开方式"),
+            result.message,
+            preset_map.get(result.level, ToastPreset.INFORMATION),
+            5000,
+        )
 
     def _on_change_language(self, lang_code: str):
         lang_code = lang_code or "zh_CN"

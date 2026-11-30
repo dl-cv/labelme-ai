@@ -152,6 +152,28 @@ tr_map = {
         'English',
         '字体大小':
         'Font Size',
+        '修复打开方式':
+        'Repair Context Menu',
+        '使用 LabelmeAI 打开':
+        'Open with LabelmeAI',
+        '当前系统不支持 Windows 右键菜单修复。':
+        'Windows context menu repair is not supported on this OS.',
+        '未找到 Labelme AI.exe，无法修复文件夹右键打开方式。':
+        'Labelme AI.exe not found; unable to repair folder context menu.',
+        '写入经典右键菜单失败：{error}':
+        'Failed to write classic context menu: {error}',
+        '已修复经典右键菜单；未找到 Windows 11 原生菜单组件，请更新到新版 LabelmeAI。':
+        'Classic context menu repaired; Windows 11 native menu component not found, please update LabelmeAI.',
+        'Windows 11 原生右键菜单注册超时。':
+        'Registering Windows 11 native context menu timed out.',
+        'Windows 11 原生右键菜单注册失败：{error}':
+        'Failed to register Windows 11 native context menu: {error}',
+        'Windows 11 原生右键菜单注册失败（返回码：{code}）。':
+        'Failed to register Windows 11 native context menu (exit code: {code}).',
+        '已修复文件夹右键「使用 LabelmeAI 打开」菜单。':
+        'Repaired the "Open with LabelmeAI" folder context menu.',
+        '修复打开方式失败：{error}':
+        'Failed to repair context menu: {error}',
         '已切换为 English':
         'Switched to English',
         '已切换为 简体中文':
