@@ -1,0 +1,43 @@
+import pytest
+from qtpy import QtCore
+
+from labelme.widgets.unique_label_qlist_widget import UniqueLabelQListWidget
+
+
+@pytest.fixture
+def widget(qtbot):
+    widget = UniqueLabelQListWidget()
+    for label in ("person", "dog"):
+        item = widget.createItemFromLabel(label)
+        widget.addItem(item)
+        widget.setItemLabel(item, label, (255, 0, 0))
+    widget.resize(200, 200)
+    widget.show()
+    qtbot.addWidget(widget)
+    qtbot.waitExposed(widget)
+    return widget
+
+
+@pytest.mark.gui
+def test_clearing_selection_by_clicking_blank_area_resets_current_item(
+    widget, qtbot
+):
+    widget.setCurrentRow(1)
+    assert widget.currentRow() == 1
+
+    blank_point = QtCore.QPoint(10, widget.viewport().height() - 10)
+    qtbot.mouseClick(widget.viewport(), QtCore.Qt.LeftButton, pos=blank_point)
+
+    assert widget.selectedItems() == []
+    assert widget.currentRow() == -1
+
+
+@pytest.mark.gui
+def test_clearing_selection_with_escape_resets_current_item(widget, qtbot):
+    widget.setCurrentRow(1)
+    assert widget.currentRow() == 1
+
+    qtbot.keyClick(widget, QtCore.Qt.Key_Escape)
+
+    assert widget.selectedItems() == []
+    assert widget.currentRow() == -1

@@ -16,6 +16,7 @@ class UniqueLabelQListWidget(EscapableQListWidget):
         super(UniqueLabelQListWidget, self).mousePressEvent(event)
         if not self.indexAt(event.pos()).isValid():
             self.clearSelection()
+            self.setCurrentIndex(QtCore.QModelIndex())
 
     def findItemByLabel(self, label):
         for row in range(self.count()):
