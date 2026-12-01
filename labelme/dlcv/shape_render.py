@@ -27,7 +27,7 @@ class ShapeRenderSettings:
         """Read STORE once per frame, including font metrics for the paint device.
 
         Pass the same snapshot to ``paintBounds`` and ``paint`` at this scale.
-        The optional painter supplies the font family and device DPI; neither
+        The optional painter supplies the font defaults and device DPI; neither
         this factory nor shape painting changes the caller's font.
         """
         if store is None:
@@ -41,6 +41,9 @@ class ShapeRenderSettings:
         cross_length = store.canvas_shape_center_cross_length
         highlight_start = store.canvas_highlight_start_point
         font = QtGui.QFont(painter.font() if painter is not None else QtGui.QFont())
+        # Coding fonts distinguish O/0 and I/l/1; Qt falls back for Chinese glyphs.
+        font.setFamilies(["Consolas", "DejaVu Sans Mono", "Liberation Mono", "monospace"])
+        font.setStyleHint(QtGui.QFont.Monospace)
         font.setBold(True)
         font.setPointSize(font_size if scale < 1 else max(1, int(font_size * scale)))
         metrics = (
