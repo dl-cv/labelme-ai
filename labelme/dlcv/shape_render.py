@@ -7,6 +7,17 @@ from qtpy import QtGui
 from labelme.dlcv.store import STORE
 
 
+def annotation_font(base_font, point_size):
+    """Use distinguishable glyphs for both shape labels and image text flags."""
+    font = QtGui.QFont(base_font)
+    # Coding fonts distinguish O/0 and I/l/1; Qt falls back for Chinese glyphs.
+    font.setFamilies(["Consolas", "DejaVu Sans Mono", "Liberation Mono", "monospace"])
+    font.setStyleHint(QtGui.QFont.Monospace)
+    font.setBold(True)
+    font.setPointSize(point_size)
+    return font
+
+
 @dataclass(frozen=True)
 class ShapeRenderSettings:
     canvas_display_shape_label: bool
@@ -40,12 +51,10 @@ class ShapeRenderSettings:
         center_cross = store.canvas_display_shape_center_cross
         cross_length = store.canvas_shape_center_cross_length
         highlight_start = store.canvas_highlight_start_point
-        font = QtGui.QFont(painter.font() if painter is not None else QtGui.QFont())
-        # Coding fonts distinguish O/0 and I/l/1; Qt falls back for Chinese glyphs.
-        font.setFamilies(["Consolas", "DejaVu Sans Mono", "Liberation Mono", "monospace"])
-        font.setStyleHint(QtGui.QFont.Monospace)
-        font.setBold(True)
-        font.setPointSize(font_size if scale < 1 else max(1, int(font_size * scale)))
+        font = annotation_font(
+            painter.font() if painter is not None else QtGui.QFont(),
+            font_size if scale < 1 else max(1, int(font_size * scale)),
+        )
         metrics = (
             QtGui.QFontMetrics(font, painter.device())
             if painter is not None else QtGui.QFontMetrics(font)

@@ -1,7 +1,7 @@
 import math  # 添加math模块导入
 
 from labelme.dlcv.shape import ShapeType
-from labelme.dlcv.shape_render import ShapeRenderSettings
+from labelme.dlcv.shape_render import ShapeRenderSettings, annotation_font
 from labelme.dlcv.zoom_preview import paint_zoom_preview
 from labelme.widgets.canvas import *
 
@@ -133,6 +133,13 @@ class CustomCanvas(Canvas):
         # 强制重新绘制
         self.update()
 
+    def _text_flag_layout(self, text_flag):
+        font = annotation_font(self.font(), 20)
+        metrics = QtGui.QFontMetrics(font, self)
+        return font, QtCore.QRectF(
+            10, 200, metrics.horizontalAdvance(text_flag) + 20, metrics.height() + 10,
+        )
+
     # 在画布左上角绘制文本标记
     def _draw_text_flag_on_canvas(self, painter):
         try:
@@ -155,23 +162,8 @@ class CustomCanvas(Canvas):
             painter.resetTransform()
 
             # 设置字体
-            font = painter.font()
-            font.setBold(True)
-            font.setPointSize(20)
+            font, text_rect = self._text_flag_layout(text_flag)
             painter.setFont(font)
-
-            # 计算文本位置 - 画布左上角
-            padding = 10
-            text_width = painter.fontMetrics().width(text_flag)
-            text_height = painter.fontMetrics().height()
-
-            # 创建文本区域 - 位于画布左上角
-            text_rect = QtCore.QRectF(
-                padding,
-                200,
-                text_width + 20,  # 额外宽度用于背景
-                text_height + 10  # 额外高度用于背景
-            )
 
             # 绘制背景
             painter.fillRect(text_rect, QtGui.QColor(30, 31, 34,
@@ -1667,27 +1659,7 @@ class Canvas(CustomCanvas):
                 if main_window and hasattr(main_window, 'get_text_flag'):
                     text_flag = main_window.get_text_flag()
                     if text_flag:
-                        # 计算文本标记区域
-                        padding = 10
-                        # 创建临时painter来计算文本尺寸
-                        temp_painter = QtGui.QPainter()
-                        font = temp_painter.font()
-                        font.setBold(True)
-                        font.setPointSize(12)
-                        temp_painter.setFont(font)
-
-                        text_width = temp_painter.fontMetrics().width(
-                            text_flag)
-                        text_height = temp_painter.fontMetrics().height()
-                        temp_painter.end()
-
-                        # 文本标记区域
-                        text_rect = QtCore.QRectF(
-                            padding,
-                            padding,
-                            text_width + 20,  # 额外宽度用于背景
-                            text_height + 10  # 额外高度用于背景
-                        )
+                        _, text_rect = self._text_flag_layout(text_flag)
 
                         # 检查点击位置是否在文本标记区域内
                         if text_rect.contains(click_pos):
