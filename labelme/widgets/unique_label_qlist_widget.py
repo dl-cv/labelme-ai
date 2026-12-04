@@ -12,6 +12,13 @@ from .escapable_qlist_widget import EscapableQListWidget
 class UniqueLabelQListWidget(EscapableQListWidget):
     ITEM_COLOR_ROLE = Qt.UserRole + 2
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._refresh_timer = QtCore.QTimer(self)
+        self._refresh_timer.setSingleShot(True)
+        self._refresh_timer.setInterval(0)
+        self._refresh_timer.timeout.connect(self._refresh_item_sizes)
+
     def mousePressEvent(self, event):
         super(UniqueLabelQListWidget, self).mousePressEvent(event)
         if not self.indexAt(event.pos()).isValid():
@@ -70,7 +77,8 @@ class UniqueLabelQListWidget(EscapableQListWidget):
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() in (QtCore.QEvent.FontChange, QtCore.QEvent.StyleChange):
-            QtCore.QTimer.singleShot(0, self._refresh_item_sizes)
+            # 绑定到控件自身的计时器会在控件销毁时自动取消，避免延迟回调访问已析构对象。
+            self._refresh_timer.start()
 
     def eventFilter(self, obj, event):
         if (

@@ -1010,7 +1010,12 @@ class MainWindow(QtWidgets.QMainWindow):
             action.setEnabled(value)
 
     def queueEvent(self, function):
-        QtCore.QTimer.singleShot(0, function)
+        timer = QtCore.QTimer(self)
+        timer.setSingleShot(True)
+        timer.setInterval(0)
+        timer.timeout.connect(function)
+        timer.timeout.connect(timer.deleteLater)
+        timer.start()
 
     def status(self, message, delay=5000):
         self.statusBar().showMessage(message, delay)

@@ -68,3 +68,30 @@ def test_modern_titles_are_created_before_window_is_shown(theme_manager):
     assert title.height() >= label.fontMetrics().height() + 6
     manager._apply_modern_dock_title_bars(False)
     assert dock.titleBarWidget() is None
+
+
+def test_modern_theme_skips_redundant_set_style(qapp, qtbot, tmp_path, monkeypatch):
+    previous_sheet = qapp.styleSheet()
+    previous_style = qapp.style().objectName()
+    previous_theme_attr = getattr(qapp, "_dlcv_theme_style", None)
+    try:
+        window1 = QtWidgets.QMainWindow()
+        window2 = QtWidgets.QMainWindow()
+        qtbot.addWidget(window1)
+        qtbot.addWidget(window2)
+        settings = QtCore.QSettings(
+            str(tmp_path / "theme.ini"), QtCore.QSettings.IniFormat
+        )
+        UiThemeManager(window1, settings).set_theme("modern", persist=False, notify=False)
+
+        calls = []
+        monkeypatch.setattr(qapp, "setStyle", lambda style: calls.append(("style", style)))
+        monkeypatch.setattr(qapp, "setStyleSheet", lambda sheet: calls.append(("sheet", sheet)))
+
+        UiThemeManager(window2, settings).set_theme("modern", persist=False, notify=False)
+        assert calls == []
+    finally:
+        if previous_style:
+            qapp.setStyle(previous_style)
+        qapp.setStyleSheet(previous_sheet)
+        qapp._dlcv_theme_style = previous_theme_attr
