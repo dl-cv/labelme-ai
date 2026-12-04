@@ -887,6 +887,8 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         super().closeEvent(event)
         if not event.isAccepted():
             return
+        if Toast.getPositionRelativeToWidget() is self:
+            Toast.setPositionRelativeToWidget(None)
         self.settings.setValue("window/geometry", self.saveGeometry())
         self.settings.setValue("lastOpenDir", self.lastOpenDir)
         self._resume_controller.persist()

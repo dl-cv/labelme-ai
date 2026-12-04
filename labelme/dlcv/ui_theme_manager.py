@@ -122,28 +122,48 @@ class UiThemeManager:
                     current_font = None
 
                 if theme == self.THEME_MODERN:
-                    # Fusion 更接近截图观感，且跨平台一致
-                    try:
-                        app.setStyle("Fusion")
-                    except Exception:
-                        pass
-                    app.setStyleSheet(get_dlcv_modern_light_qss())
+                    # Fusion 更接近截图观感，且跨平台一致；已激活时跳过重复 setStyle 避免全量重绘和崩溃
+                    modern_qss = get_dlcv_modern_light_qss()
+                    current_style = app.style()
+                    style_class = current_style.metaObject().className() if current_style is not None else ""
+                    style_name = (current_style.objectName() or "").lower() if current_style is not None else ""
+                    is_fusion = (
+                        style_name == "fusion"
+                        or (
+                            style_class == "QStyleSheetStyle"
+                            and getattr(app, "_dlcv_theme_style", None) == "fusion"
+                            and app.styleSheet() == modern_qss
+                        )
+                    )
+                    if not is_fusion:
+                        try:
+                            app.setStyle("Fusion")
+                        except Exception:
+                            pass
+                    app._dlcv_theme_style = "fusion"
+                    if app.styleSheet() != modern_qss:
+                        app.setStyleSheet(modern_qss)
                 else:
                     # 原版：恢复启动时样式（或至少清空 QSS）
-                    try:
-                        style_name = (self._original_ui_style_backup or {}).get("qt_style")
-                        if style_name:
+                    style_name = (self._original_ui_style_backup or {}).get("qt_style")
+                    current_style = app.style()
+                    current_name = (current_style.objectName() or "").lower() if current_style is not None else ""
+                    if style_name and current_name != style_name.lower():
+                        try:
                             app.setStyle(style_name)
-                    except Exception:
-                        pass
+                        except Exception:
+                            pass
+                    app._dlcv_theme_style = style_name.lower() if style_name else None
                     try:
                         original_sheet = (self._original_ui_style_backup or {}).get("style_sheet", "")
-                        app.setStyleSheet(original_sheet or "")
+                        target_sheet = original_sheet or ""
+                        if app.styleSheet() != target_sheet:
+                            app.setStyleSheet(target_sheet)
                     except Exception:
                         app.setStyleSheet("")
 
                 # 恢复字体（重要：新版 QSS 下字号修改需要稳定生效）
-                if current_font is not None:
+                if current_font is not None and app.font() != current_font:
                     try:
                         app.setFont(current_font)
                     except Exception:
@@ -207,21 +227,27 @@ class UiThemeManager:
         if self._original_ui_style_backup is not None:
             return
         app = QtWidgets.QApplication.instance()
-        style_name = None
-        style_sheet = ""
-        try:
-            if app is not None:
-                try:
-                    style_name = app.style().objectName()
-                except Exception:
-                    style_name = None
-                try:
-                    style_sheet = app.styleSheet() or ""
-                except Exception:
-                    style_sheet = ""
-        except Exception:
-            pass
-        self._original_ui_style_backup = {"qt_style": style_name, "style_sheet": style_sheet}
+        cached_backup = getattr(app, "_dlcv_original_ui_style_backup", None) if app is not None else None
+        if cached_backup is not None:
+            self._original_ui_style_backup = dict(cached_backup)
+        else:
+            style_name = None
+            style_sheet = ""
+            try:
+                if app is not None:
+                    try:
+                        style_name = app.style().objectName() or None
+                    except Exception:
+                        style_name = None
+                    try:
+                        style_sheet = app.styleSheet() or ""
+                    except Exception:
+                        style_sheet = ""
+            except Exception:
+                pass
+            self._original_ui_style_backup = {"qt_style": style_name, "style_sheet": style_sheet}
+            if app is not None and style_name:
+                app._dlcv_original_ui_style_backup = dict(self._original_ui_style_backup)
 
         # Tools 工具栏原始参数（用于还原）
         try:

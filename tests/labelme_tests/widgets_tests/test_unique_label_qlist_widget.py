@@ -41,3 +41,14 @@ def test_clearing_selection_with_escape_resets_current_item(widget, qtbot):
 
     assert widget.selectedItems() == []
     assert widget.currentRow() == -1
+
+
+def test_style_change_before_delete_does_not_fire_on_deleted_widget(qapp):
+    widget = UniqueLabelQListWidget()
+    item = widget.createItemFromLabel("person")
+    widget.addItem(item)
+    widget.setItemLabel(item, "person", (255, 0, 0))
+    qapp.sendEvent(widget, QtCore.QEvent(QtCore.QEvent.StyleChange))
+    widget.deleteLater()
+    QtCore.QCoreApplication.sendPostedEvents(widget, QtCore.QEvent.DeferredDelete)
+    qapp.processEvents()
