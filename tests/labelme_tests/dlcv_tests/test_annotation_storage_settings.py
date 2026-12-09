@@ -80,16 +80,36 @@ def test_legacy_settings_keep_existing_display_parameters(qapp, tmp_path):
         qapp.processEvents()
 
 
-def test_auto_select_shapes_setting_roundtrip(qapp, tmp_path):
+@pytest.mark.parametrize("stored_key", ["auto_highlight_shapes", "auto_select_shapes"])
+def test_auto_highlight_shapes_setting_roundtrip(qapp, tmp_path, stored_key):
     parent, dock, config = make_dock()
     try:
-        parameter = dock.parameter.child("other_setting", "auto_select_shapes")
+        parameter = dock.parameter.child("other_setting", "auto_highlight_shapes")
         assert parameter.value() is False
 
         settings = QtCore.QSettings(
-            str(tmp_path / "auto_select.ini"), QtCore.QSettings.IniFormat
+            str(tmp_path / f"{stored_key}.ini"), QtCore.QSettings.IniFormat
         )
-        settings.setValue("setting_store", {"auto_select_shapes": True})
+        settings.setValue("setting_store", {stored_key: True})
+        settings.sync()
+        dock.restore_settings(settings)
+        assert parameter.value() is True
+    finally:
+        parent.close()
+        parent.deleteLater()
+        qapp.processEvents()
+
+
+def test_dim_background_for_focus_setting_roundtrip(qapp, tmp_path):
+    parent, dock, config = make_dock()
+    try:
+        parameter = dock.parameter.child("other_setting", "dim_background_for_focus")
+        assert parameter.value() is False
+
+        settings = QtCore.QSettings(
+            str(tmp_path / "dim_background.ini"), QtCore.QSettings.IniFormat
+        )
+        settings.setValue("setting_store", {"dim_background_for_focus": True})
         settings.sync()
         dock.restore_settings(settings)
         assert parameter.value() is True

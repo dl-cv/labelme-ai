@@ -61,6 +61,10 @@ class Store:
         return self._param("other_setting", "convert_img_to_gray").value()
 
     @property
+    def dim_background_for_focus(self) -> bool:
+        return self._param("other_setting", "dim_background_for_focus").value()
+
+    @property
     def canvas_highlight_start_point(self) -> bool:
         return self._param("label_setting", "highlight_start_point").value()
 
@@ -93,8 +97,8 @@ class Store:
         return self._param("other_setting", "paste_follow_mouse").value()
 
     @property
-    def auto_select_shapes(self) -> bool:
-        return self._param("other_setting", "auto_select_shapes").value()
+    def auto_highlight_shapes(self) -> bool:
+        return self._param("other_setting", "auto_highlight_shapes").value()
 
     @property
     def ai_polygon_simplify_epsilon(self):

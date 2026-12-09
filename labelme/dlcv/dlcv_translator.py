@@ -110,8 +110,10 @@ tr_map = {
         'Copied polygon follows mouse',
         '启用后，粘贴时多边形左上角跟随鼠标，超出图像边界则裁切':
         'When enabled, pasted polygon top-left follows the mouse; shapes outside the image are clipped.',
-        '切换到下一张图片后，自动选中该图片的全部标注，等同于 Ctrl+A':
-        'Automatically select all shapes after switching images, same as Ctrl+A.',
+        '切换图片后高亮全部标注，不会选中标注':
+        'Highlight all shapes after switching images without selecting them.',
+        '压暗底图以突出标注，绘制和编辑不受影响':
+        'Dim the image to make annotations stand out; drawing and editing are unaffected.',
         '图像已复制':
         'Image copied',
         '多边形已复制':
@@ -657,14 +659,17 @@ tr_map = {
         'top_left': '左上角',
         'bottom_right': '右下角',
         'convert img to gray': '将标注图片转换为灰度图',
+        'dim background for focus': '背景压暗（聚焦标注）',
+        '压暗底图以突出标注，绘制和编辑不受影响':
+        '压暗底图以突出标注，绘制和编辑不受影响',
         'keep prev scale': '图片缩放',
         'points to crosshair': '将点转换为十字线',
         'display shape center cross': '显示标注中心十字',
         'shape center cross length': '中心十字长度',
         '复制多边形跟随鼠标': '复制多边形跟随鼠标',
-        'select all on image switch': '切换图片自动全选',
-        '切换到下一张图片后，自动选中该图片的全部标注，等同于 Ctrl+A':
-        '切换到下一张图片后，自动选中该图片的全部标注，等同于 Ctrl+A',
+        'highlight shapes on image switch': '切换图片自动高亮',
+        '切换图片后高亮全部标注，不会选中标注':
+        '切换图片后高亮全部标注，不会选中标注',
         'change color': '更改颜色',
         'change the color of the selected polygon': '更改选中形状的标注颜色',
         'label setting': '标注设置',

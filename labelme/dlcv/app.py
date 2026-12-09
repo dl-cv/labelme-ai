@@ -902,6 +902,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             "shape_label_position": STORE.canvas_shape_label_position,
             "highlight_start_point": STORE.canvas_highlight_start_point,
             "convert_img_to_gray": STORE.convert_img_to_gray,
+            "dim_background_for_focus": STORE.dim_background_for_focus,
             "canvas_display_rotation_arrow": STORE.canvas_display_rotation_arrow,
             "canvas_brush_fill_region": STORE.canvas_brush_fill_region,
             "canvas_brush_size": STORE.canvas_brush_size,
@@ -909,7 +910,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             "canvas_display_shape_center_cross": STORE.canvas_display_shape_center_cross,
             "canvas_shape_center_cross_length": STORE.canvas_shape_center_cross_length,
             "paste_follow_mouse": STORE.paste_follow_mouse,
-            "auto_select_shapes": STORE.auto_select_shapes,
+            "auto_highlight_shapes": STORE.auto_highlight_shapes,
         })
         self.settings.setValue("setting_store", setting_store)
         self.__store_splitter_sizes()
@@ -1765,9 +1766,6 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             self.setEditMode()
         else:
             self.toggleDrawMode(False, createMode=prev_create_mode)
-
-        if STORE.auto_select_shapes and self.canvas.shapes:
-            self.canvas.selectShapes(self.canvas.shapes)
 
         self.canvas.setFocus()
         self.status(str(self.tr("Loaded %s")) % osp.basename(str(filename)))

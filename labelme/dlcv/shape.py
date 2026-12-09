@@ -68,6 +68,9 @@ class ShapeType:
 
 
 class Shape(Shape):
+    HIGHLIGHT_FILL_ALPHA = 80
+    HIGHLIGHT_SELECTED_PEN_BONUS = 2
+
     points: List[QtCore.QPointF]
 
     def __init__(
@@ -119,28 +122,36 @@ class Shape(Shape):
             self.points.append(point)
             self.point_labels.append(label)
 
-    def paint(self, painter, settings=None):
+    def paint(self, painter, settings=None, highlighted=False):
         if self.mask is None and not self.points:
             return
         if settings is None:
             settings = ShapeRenderSettings.from_store(self.scale, painter, STORE)
 
-        color = self.select_line_color if self.selected else self.line_color
+        is_selected = self.selected
+        is_highlighted = highlighted and not is_selected
+        color = self.select_line_color if is_selected else self.line_color
         pen = QtGui.QPen(color)
         # Try using integer sizes for smoother drawing(?)
-        pen.setWidth(self.PEN_WIDTH)
+        pen_width = self.PEN_WIDTH
+        if highlighted and is_selected:
+            pen_width += self.HIGHLIGHT_SELECTED_PEN_BONUS
+        pen.setWidth(pen_width)
         painter.setPen(pen)
+
+        if is_selected:
+            fill_color = self.select_fill_color
+        elif is_highlighted:
+            fill_color = QtGui.QColor(self.fill_color)
+            fill_color.setAlpha(self.HIGHLIGHT_FILL_ALPHA)
+        else:
+            fill_color = self.fill_color
 
         if self.mask is not None:
             from skimage.measure import find_contours
 
             image_to_draw = np.zeros(self.mask.shape + (4,), dtype=np.uint8)
-            fill_color = (
-                self.select_fill_color.getRgb()
-                if self.selected
-                else self.fill_color.getRgb()
-            )
-            image_to_draw[self.mask] = fill_color
+            image_to_draw[self.mask] = fill_color.getRgb()
             qimage = QtGui.QImage.fromData(labelme.utils.img_arr_to_data(image_to_draw))
             qimage = qimage.scaled(
                 qimage.size() * self.scale,
@@ -307,8 +318,7 @@ class Shape(Shape):
             # extra end
 
             if self.fill and self.mask is None and self.isFillable():
-                color = self.select_fill_color if self.selected else self.fill_color
-                painter.fillPath(line_path, color)
+                painter.fillPath(line_path, fill_color)
 
             # extra 显示标签
             try:

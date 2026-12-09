@@ -1727,6 +1727,10 @@ class Canvas(CustomCanvas):
 
         p.drawPixmap(0, 0, self.pixmap)
 
+        highlight_all_shapes = getattr(STORE, "auto_highlight_shapes", False)
+        if getattr(STORE, "dim_background_for_focus", False):
+            p.fillRect(self.pixmap.rect(), QtGui.QColor(0, 0, 0, 100))
+
         # 将坐标系统改回正常比例以便绘制UI元素
         p.scale(1 / self.scale, 1 / self.scale)
 
@@ -1829,16 +1833,21 @@ class Canvas(CustomCanvas):
                         detailed.append(shape)
                     else:
                         outlines.append(shape)
-            paint_zoom_preview(p, outlines, self.scale, visible_rect, render_settings)
+            paint_zoom_preview(
+                p, outlines, self.scale, visible_rect, render_settings,
+                highlight_all_shapes,
+            )
             shapes_to_paint = detailed
         for shape in shapes_to_paint:
-            if (shape.selected
+            if (shape.selected or highlight_all_shapes
                     or not self._hideBackround) and self.isVisible(shape):
                 if cull_shapes and not shape.paintBounds(
                         self.scale, render_settings).intersects(visible_rect):
                     continue
-                shape.fill = shape.selected or shape == self.hShape
-                shape.paint(p, render_settings)
+                shape.fill = (
+                    shape.selected or shape == self.hShape or highlight_all_shapes
+                )
+                shape.paint(p, render_settings, highlight_all_shapes)
         if self.current:
             self.current.paint(p)
             self.line.paint(p)

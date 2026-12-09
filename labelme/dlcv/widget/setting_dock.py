@@ -130,6 +130,26 @@ class SettingDock(QtWidgets.QDockWidget):
                         "default": False,
                     },
                     {
+                        "name": "dim_background_for_focus",
+                        "title": dlcv_tr("dim background for focus"),
+                        "type": "bool",
+                        "value": False,
+                        "default": False,
+                        "tip": dlcv_tr(
+                            "压暗底图以突出标注，绘制和编辑不受影响"
+                        ),
+                    },
+                    {
+                        "name": "auto_highlight_shapes",
+                        "title": dlcv_tr("highlight shapes on image switch"),
+                        "type": "bool",
+                        "value": False,
+                        "default": False,
+                        "tip": dlcv_tr(
+                            "切换图片后高亮全部标注，不会选中标注"
+                        ),
+                    },
+                    {
                         "name": "points_to_crosshair",
                         "title": dlcv_tr("points to crosshair"),
                         "type": "bool",
@@ -162,16 +182,6 @@ class SettingDock(QtWidgets.QDockWidget):
                         "value": False,
                         "default": False,
                         "tip": dlcv_tr("启用后，粘贴时多边形左上角跟随鼠标，超出图像边界则裁切"),
-                    },
-                    {
-                        "name": "auto_select_shapes",
-                        "title": dlcv_tr("select all on image switch"),
-                        "type": "bool",
-                        "value": False,
-                        "default": False,
-                        "tip": dlcv_tr(
-                            "切换到下一张图片后，自动选中该图片的全部标注，等同于 Ctrl+A"
-                        ),
                     },
                 ],
             },
@@ -413,6 +423,8 @@ class SettingDock(QtWidgets.QDockWidget):
                     "points_to_crosshair",
                     "display_shape_center_cross",
                     "shape_center_cross_length",
+                    "dim_background_for_focus",
+                    "auto_highlight_shapes",
                 ):
                     self._canvas.update()
                 elif param_name == "scale_option":
@@ -437,6 +449,9 @@ class SettingDock(QtWidgets.QDockWidget):
         )
         self._parameter.child("other_setting", "convert_img_to_gray").setValue(
             setting_store.get("convert_img_to_gray", False)
+        )
+        self._parameter.child("other_setting", "dim_background_for_focus").setValue(
+            setting_store.get("dim_background_for_focus", False)
         )
         self._parameter.child("other_setting", "shape_label_font_size").setValue(
             setting_store.get("shape_label_font_size", 8)
@@ -466,8 +481,11 @@ class SettingDock(QtWidgets.QDockWidget):
         self._parameter.child("other_setting", "paste_follow_mouse").setValue(
             setting_store.get("paste_follow_mouse", False)
         )
-        self._parameter.child("other_setting", "auto_select_shapes").setValue(
-            setting_store.get("auto_select_shapes", False)
+        self._parameter.child("other_setting", "auto_highlight_shapes").setValue(
+            setting_store.get(
+                "auto_highlight_shapes",
+                setting_store.get("auto_select_shapes", False),
+            )
         )
         self._parameter.child("label_setting", "highlight_start_point").setValue(
             setting_store.get("highlight_start_point", False)
