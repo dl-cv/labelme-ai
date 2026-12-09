@@ -2259,7 +2259,11 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             self.ai_controller.sig_predict_done.connect(self.auto_label)
 
             def slot_ai_widget_show(enable: bool):
-                self.ai_widget_action.setVisible(enable)
+                try:
+                    self.ai_widget_action.setVisible(enable)
+                except RuntimeError:
+                    # 窗口销毁后授权检查线程仍可能回调。
+                    pass
 
             self.ai_controller.sig_has_dog.connect(slot_ai_widget_show)
         except:
@@ -2350,7 +2354,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
     @property
     def keep_scale(self):
         return (
-            self.parameter.child("other_setting", "scale_option").value()
+            self.parameter.child("canvas_display_setting", "scale_option").value()
             == dlcv_tr(ScaleEnum.KEEP_SCALE)
         )
 
@@ -2719,7 +2723,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             contour = np.array(points, dtype=np.int32).reshape(-1, 1, 2)
 
             epsilon_factor = self.parameter.child(
-                "label_setting", "ai_polygon_simplify_epsilon"
+                "ai_auto_setting", "ai_polygon_simplify_epsilon"
             ).value()  # 默认值
 
             epsilon = epsilon_factor * cv2.arcLength(contour, True)
@@ -2891,12 +2895,6 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             # 画笔模式：内部使用 polygon + brush_enabled
             self.canvas.createMode = "polygon"
             STORE.set_canvas_brush_enabled(False)
-            if self.canvas.draw_polygon_with_mousemove:
-                self.canvas.draw_polygon_with_mousemove = False
-                self.draw_polygon_with_mousemove = False
-                slide_param = self.parameter.child("label_setting", "slide_label")
-                if slide_param:
-                    slide_param.setValue(False)
         else:
             self.canvas.createMode = createMode
             # 离开画笔模式时禁用画笔

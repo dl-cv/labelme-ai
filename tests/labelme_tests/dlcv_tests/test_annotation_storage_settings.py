@@ -46,12 +46,90 @@ def test_external_json_setting_is_not_available(qapp):
 def test_slide_label_settings_are_not_available(qapp):
     parent, dock, config = make_dock()
     try:
-        label_settings = [
-            child.name() for child in dock.parameter.child("label_setting").children()
+        draw_settings = [
+            child.name() for child in dock.parameter.child("draw_setting").children()
         ]
-        assert "slide_label" not in label_settings
-        assert "slide_distance" not in label_settings
+        assert "slide_label" not in draw_settings
+        assert "slide_distance" not in draw_settings
     finally:
+        parent.close()
+        parent.deleteLater()
+        qapp.processEvents()
+
+
+def test_paste_follow_mouse_lives_in_draw_setting(qapp):
+    parent, dock, config = make_dock()
+    try:
+        draw_settings = [
+            child.name() for child in dock.parameter.child("draw_setting").children()
+        ]
+        assert "paste_follow_mouse" in draw_settings
+    finally:
+        parent.close()
+        parent.deleteLater()
+        qapp.processEvents()
+
+
+def test_settings_are_split_into_purpose_groups(qapp):
+    parent, dock, config = make_dock()
+    try:
+        assert [child.name() for child in dock.parameter.children()] == [
+            "proj_setting",
+            "label_display_setting",
+            "canvas_display_setting",
+            "aux_display_setting",
+            "draw_setting",
+            "ai_auto_setting",
+        ]
+    finally:
+        parent.close()
+        parent.deleteLater()
+        qapp.processEvents()
+
+
+def test_group_expanded_state_roundtrip(qapp, tmp_path):
+    parent, dock, config = make_dock()
+    second_parent = None
+    try:
+        def group_item(parameter_tree, name):
+            def find(item):
+                if hasattr(item, "param") and item.param.name() == name:
+                    return item
+                for index in range(item.childCount()):
+                    found = find(item.child(index))
+                    if found is not None:
+                        return found
+                return None
+
+            found = find(parameter_tree.invisibleRootItem())
+            if found is None:
+                raise AssertionError(f"group item not found: {name}")
+            return found
+
+        group_item(dock.parameter_tree, "proj_setting").setExpanded(False)
+        saved = dock.save_settings()
+        assert saved["group_expanded"]["proj_setting"] is False
+        assert saved["group_expanded"]["label_display_setting"] is True
+
+        settings = QtCore.QSettings(
+            str(tmp_path / "group_expanded.ini"), QtCore.QSettings.IniFormat
+        )
+        settings.setValue("setting_store", saved)
+        settings.sync()
+
+        second_parent, second_dock, _ = make_dock()
+        second_dock.restore_settings(settings)
+        assert group_item(
+            second_dock.parameter_tree, "proj_setting"
+        ).isExpanded() is False
+        assert (
+            group_item(second_dock.parameter_tree, "label_display_setting").isExpanded()
+            is True
+        )
+    finally:
+        if second_parent is not None:
+            second_parent.close()
+            second_parent.deleteLater()
         parent.close()
         parent.deleteLater()
         qapp.processEvents()
@@ -86,7 +164,9 @@ def test_legacy_settings_keep_existing_display_parameters(qapp, tmp_path):
         )
         settings.setValue("setting_store", {"display_shape_label": True})
         dock.restore_settings(settings)
-        assert dock.parameter.child("other_setting", "display_shape_label").value() is True
+        assert dock.parameter.child(
+            "label_display_setting", "display_shape_label"
+        ).value() is True
         assert "save_external_json" not in dock.save_settings()
     finally:
         parent.close()
@@ -98,7 +178,9 @@ def test_legacy_settings_keep_existing_display_parameters(qapp, tmp_path):
 def test_auto_highlight_shapes_setting_roundtrip(qapp, tmp_path, stored_key):
     parent, dock, config = make_dock()
     try:
-        parameter = dock.parameter.child("other_setting", "auto_highlight_shapes")
+        parameter = dock.parameter.child(
+            "canvas_display_setting", "auto_highlight_shapes"
+        )
         assert parameter.value() is False
 
         settings = QtCore.QSettings(
@@ -117,7 +199,9 @@ def test_auto_highlight_shapes_setting_roundtrip(qapp, tmp_path, stored_key):
 def test_dim_background_for_focus_setting_roundtrip(qapp, tmp_path):
     parent, dock, config = make_dock()
     try:
-        parameter = dock.parameter.child("other_setting", "dim_background_for_focus")
+        parameter = dock.parameter.child(
+            "canvas_display_setting", "dim_background_for_focus"
+        )
         assert parameter.value() is False
 
         settings = QtCore.QSettings(

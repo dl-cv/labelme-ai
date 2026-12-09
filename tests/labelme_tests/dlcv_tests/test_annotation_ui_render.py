@@ -944,7 +944,9 @@ def test_main_window_failed_tree_selection_restores_current_and_retries(
 
 def test_auto_highlight_shapes_after_switching_image(annotation_window):
     app, window, image_path, _, other_path = annotation_window
-    auto_highlight = window.parameter.child("other_setting", "auto_highlight_shapes")
+    auto_highlight = window.parameter.child(
+        "canvas_display_setting", "auto_highlight_shapes"
+    )
 
     auto_highlight.setValue(False)
     window.loadFile(str(other_path))

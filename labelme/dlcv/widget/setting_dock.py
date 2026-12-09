@@ -74,8 +74,8 @@ class SettingDock(QtWidgets.QDockWidget):
                 ],
             },
             {
-                "name": "other_setting",
-                "title": dlcv_tr("other setting"),
+                "name": "label_display_setting",
+                "title": dlcv_tr("label display"),
                 "type": "group",
                 "children": [
                     {
@@ -108,6 +108,13 @@ class SettingDock(QtWidgets.QDockWidget):
                         ],
                         "default": dlcv_tr(LabelPositionEnum.CENTER),
                     },
+                ],
+            },
+            {
+                "name": "canvas_display_setting",
+                "title": dlcv_tr("image display"),
+                "type": "group",
+                "children": [
                     {
                         "name": "scale_option",
                         "title": dlcv_tr("keep prev scale"),
@@ -147,6 +154,13 @@ class SettingDock(QtWidgets.QDockWidget):
                             "切换图片后高亮全部标注，不会选中标注"
                         ),
                     },
+                ],
+            },
+            {
+                "name": "aux_display_setting",
+                "title": dlcv_tr("auxiliary display"),
+                "type": "group",
+                "children": [
                     {
                         "name": "points_to_crosshair",
                         "title": dlcv_tr("points to crosshair"),
@@ -173,19 +187,11 @@ class SettingDock(QtWidgets.QDockWidget):
                         "max": 100,
                         "step": 1,
                     },
-                    {
-                        "name": "paste_follow_mouse",
-                        "title": dlcv_tr("复制多边形跟随鼠标"),
-                        "type": "bool",
-                        "value": False,
-                        "default": False,
-                        "tip": dlcv_tr("启用后，粘贴时多边形左上角跟随鼠标，超出图像边界则裁切"),
-                    },
                 ],
             },
             {
-                "name": "label_setting",
-                "title": dlcv_tr("label setting"),
+                "name": "draw_setting",
+                "title": dlcv_tr("draw and edit"),
                 "type": "group",
                 "children": [
                     {
@@ -227,6 +233,21 @@ class SettingDock(QtWidgets.QDockWidget):
                         "default": False,
                     },
                     {
+                        "name": "paste_follow_mouse",
+                        "title": dlcv_tr("复制多边形跟随鼠标"),
+                        "type": "bool",
+                        "value": False,
+                        "default": False,
+                        "tip": dlcv_tr("启用后，粘贴时多边形左上角跟随鼠标，超出图像边界则裁切"),
+                    },
+                ],
+            },
+            {
+                "name": "ai_auto_setting",
+                "title": dlcv_tr("ai and auto setting"),
+                "type": "group",
+                "children": [
+                    {
                         "name": "ai_polygon_simplify_epsilon",
                         "title": dlcv_tr("AI多边形点数简化设置"),
                         "type": "float",
@@ -244,19 +265,20 @@ class SettingDock(QtWidgets.QDockWidget):
                             dlcv_tr("0.1: 极度简化")
                         ),
                     },
-                ],
-            },
-            {
-                "name": "auto_setting",
-                "title": dlcv_tr("auto setting"),
-                "type": "group",
-                "children": [
                     {
                         "name": "use_bbox",
                         "title": dlcv_tr("使用Bbox进行自动标注"),
                         "type": "bool",
                         "value": False,
                         "default": False,
+                    },
+                    {
+                        "name": "keep_cross_category_overlap",
+                        "title": dlcv_tr("不同类别的重叠框都保留"),
+                        "type": "bool",
+                        "value": False,
+                        "default": False,
+                        "tip": dlcv_tr("不同类别的重叠框都保留提示"),
                     },
                     {
                         "name": "category_filter_list",
@@ -268,17 +290,14 @@ class SettingDock(QtWidgets.QDockWidget):
                         "value": "",
                         "tip": dlcv_tr("请输入需要自动标注的类别，多个类别用,或，隔开"),
                     },
-                    {
-                        "name": "keep_cross_category_overlap",
-                        "title": dlcv_tr("不同类别的重叠框都保留"),
-                        "type": "bool",
-                        "value": False,
-                        "default": False,
-                        "tip": dlcv_tr("不同类别的重叠框都保留提示"),
-                    },
                 ],
             },
         ]
+
+        # 让界面上的展开/折叠状态同步回 Parameter.opts，供 QSettings 持久化。
+        for kwarg in kwargs:
+            if kwarg.get("type") == "group":
+                kwarg["syncExpanded"] = True
 
         # 快捷键提示文本
         for kwarg in kwargs:
@@ -380,7 +399,7 @@ class SettingDock(QtWidgets.QDockWidget):
             parent_path = path[:-1]
             param_name = path[-1]
 
-            if len(parent_path) == 1 and parent_path[0] == "label_setting":
+            if len(parent_path) == 1 and parent_path[0] == "draw_setting":
                 if param_name == "blue_line_color":
                     if new_value:
                         Shape.line_color = QtGui.QColor(0, 127, 255, 255)
@@ -392,7 +411,11 @@ class SettingDock(QtWidgets.QDockWidget):
                 elif param_name == "brush_size":
                     self._canvas.brush_size = new_value
 
-            elif len(parent_path) == 1 and parent_path[0] == "other_setting":
+            elif len(parent_path) == 1 and parent_path[0] in (
+                "label_display_setting",
+                "canvas_display_setting",
+                "aux_display_setting",
+            ):
                 if param_name in (
                     "display_shape_label",
                     "shape_label_font_size",
@@ -421,16 +444,16 @@ class SettingDock(QtWidgets.QDockWidget):
         if not setting_store:
             return
 
-        self._parameter.child("other_setting", "display_shape_label").setValue(
+        self._parameter.child("label_display_setting", "display_shape_label").setValue(
             setting_store.get("display_shape_label", True)
         )
-        self._parameter.child("other_setting", "convert_img_to_gray").setValue(
+        self._parameter.child("canvas_display_setting", "convert_img_to_gray").setValue(
             setting_store.get("convert_img_to_gray", False)
         )
-        self._parameter.child("other_setting", "dim_background_for_focus").setValue(
+        self._parameter.child("canvas_display_setting", "dim_background_for_focus").setValue(
             setting_store.get("dim_background_for_focus", False)
         )
-        self._parameter.child("other_setting", "shape_label_font_size").setValue(
+        self._parameter.child("label_display_setting", "shape_label_font_size").setValue(
             setting_store.get("shape_label_font_size", 8)
         )
 
@@ -444,51 +467,61 @@ class SettingDock(QtWidgets.QDockWidget):
             display_pos = dlcv_tr(LabelPositionEnum.BOTTOM_RIGHT)
         else:
             display_pos = dlcv_tr(LabelPositionEnum.CENTER)
-        self._parameter.child("other_setting", "shape_label_position").setValue(display_pos)
+        self._parameter.child("label_display_setting", "shape_label_position").setValue(display_pos)
 
-        self._parameter.child("other_setting", "points_to_crosshair").setValue(
+        self._parameter.child("aux_display_setting", "points_to_crosshair").setValue(
             setting_store.get("canvas_points_to_crosshair", True)
         )
-        self._parameter.child("other_setting", "display_shape_center_cross").setValue(
+        self._parameter.child("aux_display_setting", "display_shape_center_cross").setValue(
             setting_store.get("canvas_display_shape_center_cross", False)
         )
-        self._parameter.child("other_setting", "shape_center_cross_length").setValue(
+        self._parameter.child("aux_display_setting", "shape_center_cross_length").setValue(
             setting_store.get("canvas_shape_center_cross_length", 10)
         )
-        self._parameter.child("other_setting", "paste_follow_mouse").setValue(
+        self._parameter.child("draw_setting", "paste_follow_mouse").setValue(
             setting_store.get("paste_follow_mouse", False)
         )
-        self._parameter.child("other_setting", "auto_highlight_shapes").setValue(
+        self._parameter.child("canvas_display_setting", "auto_highlight_shapes").setValue(
             setting_store.get(
                 "auto_highlight_shapes",
                 setting_store.get("auto_select_shapes", False),
             )
         )
-        self._parameter.child("label_setting", "highlight_start_point").setValue(
+        self._parameter.child("draw_setting", "highlight_start_point").setValue(
             setting_store.get("highlight_start_point", False)
         )
         self._parameter.child(
-            "label_setting", "display_rotation_arrow"
+            "draw_setting", "display_rotation_arrow"
         ).setValue(setting_store.get("canvas_display_rotation_arrow", True))
-        self._parameter.child("label_setting", "fill_closed_region").setValue(
+        self._parameter.child("draw_setting", "fill_closed_region").setValue(
             setting_store.get("canvas_brush_fill_region", True)
         )
-        self._parameter.child("other_setting", "scale_option").setValue(
+        self._parameter.child("canvas_display_setting", "scale_option").setValue(
             setting_store.get("scale_option", dlcv_tr(ScaleEnum.AUTO_SCALE))
         )
         self._parameter.child(
-            "label_setting", "ai_polygon_simplify_epsilon"
+            "ai_auto_setting", "ai_polygon_simplify_epsilon"
         ).setValue(setting_store.get("ai_polygon_simplify_epsilon", 0.005))
+
+        expanded_state = setting_store.get("group_expanded") or {}
+        for child in self._parameter.children():
+            if child.type() == "group" and child.name() in expanded_state:
+                child.setOpts(expanded=bool(expanded_state[child.name()]))
 
     def save_settings(self):
         """返回需要从 QSettings 保存的参数值字典。"""
         return {
             "scale_option": self._parameter.child(
-                "other_setting", "scale_option"
+                "canvas_display_setting", "scale_option"
             ).value(),
             "ai_polygon_simplify_epsilon": self._parameter.child(
-                "label_setting", "ai_polygon_simplify_epsilon"
+                "ai_auto_setting", "ai_polygon_simplify_epsilon"
             ).value(),
+            "group_expanded": {
+                child.name(): bool(child.opts.get("expanded", True))
+                for child in self._parameter.children()
+                if child.type() == "group"
+            },
         }
 
     # endregion

@@ -42,7 +42,7 @@ def test_rotation_release_autosaves_final_geometry_and_direction(qapp, tmp_path,
     try:
         window = MainWindow(config=config, filename=str(image_path))
         qapp.processEvents()
-        window.parameter.child("label_setting", "display_rotation_arrow").setValue(True)
+        window.parameter.child("draw_setting", "display_rotation_arrow").setValue(True)
         canvas = window.canvas
         canvas.scale = 1.0
         monkeypatch.setattr(Shape, "scale", 1.0)
