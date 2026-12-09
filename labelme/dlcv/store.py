@@ -38,18 +38,18 @@ class Store:
 
     @property
     def canvas_display_shape_label(self) -> bool:
-        return self._param("other_setting", "display_shape_label").value()
+        return self._param("label_display_setting", "display_shape_label").value()
 
     @property
     def canvas_shape_label_font_size(self) -> int:
-        return self._param("other_setting", "shape_label_font_size").value()
+        return self._param("label_display_setting", "shape_label_font_size").value()
 
     @property
     def canvas_shape_label_position(self) -> str:
         """返回内部英文值：center / top_left / bottom_right"""
         from labelme.dlcv.widget.setting_dock import LabelPositionEnum, dlcv_tr
 
-        val = self._param("other_setting", "shape_label_position").value()
+        val = self._param("label_display_setting", "shape_label_position").value()
         if val == dlcv_tr(LabelPositionEnum.TOP_LEFT):
             return LabelPositionEnum.TOP_LEFT
         elif val == dlcv_tr(LabelPositionEnum.BOTTOM_RIGHT):
@@ -58,51 +58,51 @@ class Store:
 
     @property
     def convert_img_to_gray(self) -> bool:
-        return self._param("other_setting", "convert_img_to_gray").value()
+        return self._param("canvas_display_setting", "convert_img_to_gray").value()
 
     @property
     def dim_background_for_focus(self) -> bool:
-        return self._param("other_setting", "dim_background_for_focus").value()
+        return self._param("canvas_display_setting", "dim_background_for_focus").value()
 
     @property
     def canvas_highlight_start_point(self) -> bool:
-        return self._param("label_setting", "highlight_start_point").value()
+        return self._param("draw_setting", "highlight_start_point").value()
 
     @property
     def canvas_display_rotation_arrow(self) -> bool:
-        return self._param("label_setting", "display_rotation_arrow").value()
+        return self._param("draw_setting", "display_rotation_arrow").value()
 
     @property
     def canvas_brush_size(self) -> int:
-        return self._param("label_setting", "brush_size").value()
+        return self._param("draw_setting", "brush_size").value()
 
     @property
     def canvas_brush_fill_region(self) -> bool:
-        return self._param("label_setting", "fill_closed_region").value()
+        return self._param("draw_setting", "fill_closed_region").value()
 
     @property
     def canvas_points_to_crosshair(self) -> bool:
-        return self._param("other_setting", "points_to_crosshair").value()
+        return self._param("aux_display_setting", "points_to_crosshair").value()
 
     @property
     def canvas_display_shape_center_cross(self) -> bool:
-        return self._param("other_setting", "display_shape_center_cross").value()
+        return self._param("aux_display_setting", "display_shape_center_cross").value()
 
     @property
     def canvas_shape_center_cross_length(self) -> int:
-        return self._param("other_setting", "shape_center_cross_length").value()
+        return self._param("aux_display_setting", "shape_center_cross_length").value()
 
     @property
     def paste_follow_mouse(self) -> bool:
-        return self._param("other_setting", "paste_follow_mouse").value()
+        return self._param("draw_setting", "paste_follow_mouse").value()
 
     @property
     def auto_highlight_shapes(self) -> bool:
-        return self._param("other_setting", "auto_highlight_shapes").value()
+        return self._param("canvas_display_setting", "auto_highlight_shapes").value()
 
     @property
     def ai_polygon_simplify_epsilon(self):
-        return self._param("label_setting", "ai_polygon_simplify_epsilon").value()
+        return self._param("ai_auto_setting", "ai_polygon_simplify_epsilon").value()
 
     # ---------- 保留的 setter（有额外逻辑或反向同步） ----------
 
@@ -115,7 +115,7 @@ class Store:
 
     def set_canvas_brush_size(self, value: int):
         """从画布快捷键 +/- 调整画笔大小时，反向同步到设置面板。"""
-        self._param("label_setting", "brush_size").setValue(value)
+        self._param("draw_setting", "brush_size").setValue(value)
 
     def set_canvas_brush_modify_shapes(self, value: bool):
         self.canvas_brush_modify_shapes = value

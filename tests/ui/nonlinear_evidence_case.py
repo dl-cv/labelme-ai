@@ -180,7 +180,7 @@ def main():
 
     def update_state():
         if count == 0:
-            win.parameter.child('other_setting', 'display_shape_label').setValue(False)
+            win.parameter.child('label_display_setting', 'display_shape_label').setValue(False)
             win.togglePolygons(False)
             win.setClean()
         elif count == 24:
