@@ -21,7 +21,7 @@ def test_keep_cross_category_overlap_setting_and_translation(qapp):
     dock = SettingDock(parent, get_config(), canvas)
     try:
         parameter = dock.parameter.child(
-            "auto_setting", "keep_cross_category_overlap")
+            "ai_auto_setting", "keep_cross_category_overlap")
         assert parameter is not None
         assert parameter.value() is False
         parameter.setValue(True)
