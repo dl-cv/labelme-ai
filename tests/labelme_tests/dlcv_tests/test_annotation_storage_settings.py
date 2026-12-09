@@ -78,3 +78,22 @@ def test_legacy_settings_keep_existing_display_parameters(qapp, tmp_path):
         parent.close()
         parent.deleteLater()
         qapp.processEvents()
+
+
+def test_auto_select_shapes_setting_roundtrip(qapp, tmp_path):
+    parent, dock, config = make_dock()
+    try:
+        parameter = dock.parameter.child("other_setting", "auto_select_shapes")
+        assert parameter.value() is False
+
+        settings = QtCore.QSettings(
+            str(tmp_path / "auto_select.ini"), QtCore.QSettings.IniFormat
+        )
+        settings.setValue("setting_store", {"auto_select_shapes": True})
+        settings.sync()
+        dock.restore_settings(settings)
+        assert parameter.value() is True
+    finally:
+        parent.close()
+        parent.deleteLater()
+        qapp.processEvents()

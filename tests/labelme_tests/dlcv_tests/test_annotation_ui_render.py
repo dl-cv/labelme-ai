@@ -940,3 +940,19 @@ def test_main_window_failed_tree_selection_restores_current_and_retries(
         [list(point) for point in points] for _, points in before_shapes
     ]
     assert (saved["imageWidth"], saved["imageHeight"]) == (1280, 720)
+
+
+def test_auto_select_shapes_after_switching_image(annotation_window):
+    app, window, image_path, _, other_path = annotation_window
+    auto_select = window.parameter.child("other_setting", "auto_select_shapes")
+
+    auto_select.setValue(False)
+    window.loadFile(str(other_path))
+    assert window.canvas.selectedShapes == []
+
+    auto_select.setValue(True)
+    window.loadFile(str(image_path))
+    _process_events(app)
+    assert len(window.canvas.shapes) == 2
+    assert window.canvas.selectedShapes == window.canvas.shapes
+    assert all(shape.selected for shape in window.canvas.shapes)

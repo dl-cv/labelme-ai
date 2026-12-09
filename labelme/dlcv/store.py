@@ -93,6 +93,10 @@ class Store:
         return self._param("other_setting", "paste_follow_mouse").value()
 
     @property
+    def auto_select_shapes(self) -> bool:
+        return self._param("other_setting", "auto_select_shapes").value()
+
+    @property
     def ai_polygon_simplify_epsilon(self):
         return self._param("label_setting", "ai_polygon_simplify_epsilon").value()
 

@@ -163,6 +163,16 @@ class SettingDock(QtWidgets.QDockWidget):
                         "default": False,
                         "tip": dlcv_tr("启用后，粘贴时多边形左上角跟随鼠标，超出图像边界则裁切"),
                     },
+                    {
+                        "name": "auto_select_shapes",
+                        "title": dlcv_tr("select all on image switch"),
+                        "type": "bool",
+                        "value": False,
+                        "default": False,
+                        "tip": dlcv_tr(
+                            "切换到下一张图片后，自动选中该图片的全部标注，等同于 Ctrl+A"
+                        ),
+                    },
                 ],
             },
             {
@@ -455,6 +465,9 @@ class SettingDock(QtWidgets.QDockWidget):
         )
         self._parameter.child("other_setting", "paste_follow_mouse").setValue(
             setting_store.get("paste_follow_mouse", False)
+        )
+        self._parameter.child("other_setting", "auto_select_shapes").setValue(
+            setting_store.get("auto_select_shapes", False)
         )
         self._parameter.child("label_setting", "highlight_start_point").setValue(
             setting_store.get("highlight_start_point", False)
