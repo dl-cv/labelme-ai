@@ -175,11 +175,11 @@ def test_legacy_settings_keep_existing_display_parameters(qapp, tmp_path):
 
 
 @pytest.mark.parametrize("stored_key", ["auto_highlight_shapes", "auto_select_shapes"])
-def test_auto_highlight_shapes_setting_roundtrip(qapp, tmp_path, stored_key):
+def test_auto_select_shapes_setting_roundtrip(qapp, tmp_path, stored_key):
     parent, dock, config = make_dock()
     try:
         parameter = dock.parameter.child(
-            "canvas_display_setting", "auto_highlight_shapes"
+            "canvas_display_setting", "auto_select_shapes"
         )
         assert parameter.value() is False
 

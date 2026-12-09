@@ -119,25 +119,6 @@ def test_dim_background_for_focus_dims_image_only(viewport_canvas):
     assert dimmed.red() < normal.red()
 
 
-def test_auto_highlight_shapes_highlights_without_background_dim(
-    viewport_canvas, monkeypatch
-):
-    canvas, settings = viewport_canvas
-    settings.dim_background_for_focus = False
-    settings.auto_highlight_shapes = True
-    shape = _box(100, 100)
-    canvas.loadShapes([shape])
-    paint = Mock(wraps=shape.paint)
-    monkeypatch.setattr(shape, "paint", paint)
-
-    rendered = _render(canvas)
-
-    assert canvas.selectedShapes == []
-    assert shape.fill is True
-    assert paint.call_args.args[-1] is True
-    assert rendered.pixelColor(20, 20).red() == 255
-
-
 @pytest.mark.parametrize("feature", ["label", "arrow", "vertex", "circle", "cross"])
 def test_culling_preserves_pixels_from_geometry_outside_viewport(
     viewport_canvas, monkeypatch, feature

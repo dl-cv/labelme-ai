@@ -910,7 +910,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             "canvas_display_shape_center_cross": STORE.canvas_display_shape_center_cross,
             "canvas_shape_center_cross_length": STORE.canvas_shape_center_cross_length,
             "paste_follow_mouse": STORE.paste_follow_mouse,
-            "auto_highlight_shapes": STORE.auto_highlight_shapes,
+            "auto_select_shapes": STORE.auto_select_shapes,
         })
         self.settings.setValue("setting_store", setting_store)
         self.__store_splitter_sizes()
@@ -1766,6 +1766,9 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             self.setEditMode()
         else:
             self.toggleDrawMode(False, createMode=prev_create_mode)
+
+        if STORE.auto_select_shapes and self.canvas.shapes:
+            self.canvas.selectShapes(self.canvas.shapes)
 
         self.canvas.setFocus()
         self.status(str(self.tr("Loaded %s")) % osp.basename(str(filename)))

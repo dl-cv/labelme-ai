@@ -97,8 +97,8 @@ class Store:
         return self._param("draw_setting", "paste_follow_mouse").value()
 
     @property
-    def auto_highlight_shapes(self) -> bool:
-        return self._param("canvas_display_setting", "auto_highlight_shapes").value()
+    def auto_select_shapes(self) -> bool:
+        return self._param("canvas_display_setting", "auto_select_shapes").value()
 
     @property
     def ai_polygon_simplify_epsilon(self):

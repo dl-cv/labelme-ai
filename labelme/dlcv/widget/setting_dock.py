@@ -145,13 +145,13 @@ class SettingDock(QtWidgets.QDockWidget):
                         ),
                     },
                     {
-                        "name": "auto_highlight_shapes",
-                        "title": dlcv_tr("highlight shapes on image switch"),
+                        "name": "auto_select_shapes",
+                        "title": dlcv_tr("select all on image switch"),
                         "type": "bool",
                         "value": False,
                         "default": False,
                         "tip": dlcv_tr(
-                            "切换图片后高亮全部标注，不会选中标注"
+                            "切换到下一张图片后，自动选中该图片的全部标注，等同于 Ctrl+A"
                         ),
                     },
                 ],
@@ -424,7 +424,6 @@ class SettingDock(QtWidgets.QDockWidget):
                     "display_shape_center_cross",
                     "shape_center_cross_length",
                     "dim_background_for_focus",
-                    "auto_highlight_shapes",
                 ):
                     self._canvas.update()
                 elif param_name == "scale_option":
@@ -481,10 +480,10 @@ class SettingDock(QtWidgets.QDockWidget):
         self._parameter.child("draw_setting", "paste_follow_mouse").setValue(
             setting_store.get("paste_follow_mouse", False)
         )
-        self._parameter.child("canvas_display_setting", "auto_highlight_shapes").setValue(
+        self._parameter.child("canvas_display_setting", "auto_select_shapes").setValue(
             setting_store.get(
-                "auto_highlight_shapes",
-                setting_store.get("auto_select_shapes", False),
+                "auto_select_shapes",
+                setting_store.get("auto_highlight_shapes", False),
             )
         )
         self._parameter.child("draw_setting", "highlight_start_point").setValue(

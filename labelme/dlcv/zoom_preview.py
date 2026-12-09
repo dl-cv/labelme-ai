@@ -12,14 +12,13 @@ _OUTLINE_TYPES = {
 _POINT_RADIUS = 3.0
 
 
-def paint_zoom_preview(painter, shapes, scale, viewport, settings, highlighted=False):
-    """Batch outlines in painter-logical pixel coordinates.
+def paint_zoom_preview(painter, shapes, scale, viewport, settings):
+    """Batch unselected outlines in painter-logical pixel coordinates.
 
     Canvas supplies visible shapes excluding selection/hover, and performs the
-    normal detailed draw when wheel interaction stops. Highlighted previews use
-    selected colors. No shape or persistent geometry cache is modified here.
-    Point annotations retain a small position marker; polygon vertices, labels,
-    arrows and fills are intentionally absent.
+    normal detailed draw when wheel interaction stops. No shape or persistent
+    geometry cache is modified here. Point annotations retain a small position
+    marker; polygon vertices, labels, arrows and fills are intentionally absent.
     """
     groups = {}
     pens = {}
@@ -51,7 +50,7 @@ def paint_zoom_preview(painter, shapes, scale, viewport, settings, highlighted=F
                 flush()
                 painter.save()
                 try:
-                    shape.paint(painter, settings, highlighted)
+                    shape.paint(painter, settings)
                 finally:
                     painter.restore()
                 continue
@@ -84,7 +83,7 @@ def paint_zoom_preview(painter, shapes, scale, viewport, settings, highlighted=F
             if (right + padding < vleft or left - padding > vright
                     or bottom + padding < vtop or top - padding > vbottom):
                 continue
-            color = shape.select_line_color if highlighted else shape.line_color
+            color = shape.line_color
             # QColor is the common fast path. Other QPen constructor inputs
             # may encode styles/brushes, so preserve them without coalescing.
             key = (color.getRgb(), width) if isinstance(color, QtGui.QColor) else id(shape)

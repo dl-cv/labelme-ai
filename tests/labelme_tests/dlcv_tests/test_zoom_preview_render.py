@@ -285,7 +285,7 @@ def test_unknown_fallback_flushes_groups_and_restores_state():
     painter = RecordingPainter(result)
     calls = []
 
-    def fallback(active_painter, frame, *args):
+    def fallback(active_painter, frame):
         calls.append(len(active_painter.draws))
         active_painter.translate(10000, 10000)
 
@@ -294,7 +294,7 @@ def test_unknown_fallback_flushes_groups_and_restores_state():
     try:
         paint_zoom_preview(painter, [first, unknown, last], 1,
                            QtCore.QRectF(0, 0, 400, 300), frame)
-        unknown.paint.assert_called_once_with(painter, frame, False)
+        unknown.paint.assert_called_once_with(painter, frame)
         assert calls == [1]
         assert len(painter.draws) == 2
         assert painter.worldTransform().isIdentity()
