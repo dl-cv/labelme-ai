@@ -2,12 +2,10 @@ import logging
 
 from qtpy import QtCore, QtWidgets, QtGui
 from pyqtgraph.parametertree import Parameter, ParameterTree
-from pyqttoast import ToastPreset
 
 from labelme.dlcv import dlcv_tr
 from labelme.dlcv.ai import MODELS
 from labelme.dlcv.store import STORE
-from labelme.dlcv.utils_func import notification
 from labelme.dlcv.shape import Shape
 
 logger = logging.getLogger(__name__)
@@ -199,22 +197,6 @@ class SettingDock(QtWidgets.QDockWidget):
                         "tip": dlcv_tr("启用后，将高亮标注线段为蓝色"),
                     },
                     {
-                        "name": "slide_label",
-                        "title": dlcv_tr("slide label"),
-                        "type": "bool",
-                        "value": False,
-                        "default": False,
-                        "shortcut": self._config["shortcuts"]["canvas_auto_left_click"],
-                        "tip": dlcv_tr("启用滑动标注将禁用画笔标注功能，两者互斥"),
-                    },
-                    {
-                        "name": "slide_distance",
-                        "title": dlcv_tr("slide distance"),
-                        "type": "int",
-                        "value": 30,
-                        "default": 30,
-                    },
-                    {
                         "name": "fill_closed_region",
                         "title": dlcv_tr("fill closed region"),
                         "type": "bool",
@@ -399,19 +381,6 @@ class SettingDock(QtWidgets.QDockWidget):
                         Shape.line_color = QtGui.QColor(0, 255, 0, 128)
                         Shape.vertex_fill_color = QtGui.QColor(0, 255, 0, 255)
 
-                elif param_name == "slide_label":
-                    mw.draw_polygon_with_mousemove = new_value
-                    self._canvas.draw_polygon_with_mousemove = new_value
-                    if new_value and self._canvas.using_brush:
-                        STORE.set_canvas_brush_enabled(False)
-                        notification(
-                            dlcv_tr("功能互斥"),
-                            dlcv_tr("已禁用画笔标注功能"),
-                            ToastPreset.INFORMATION,
-                        )
-
-                elif param_name == "slide_distance":
-                    self._canvas.two_points_distance = new_value
                 elif param_name == "brush_size":
                     self._canvas.brush_size = new_value
 

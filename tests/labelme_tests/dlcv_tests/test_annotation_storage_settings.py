@@ -43,6 +43,20 @@ def test_external_json_setting_is_not_available(qapp):
         qapp.processEvents()
 
 
+def test_slide_label_settings_are_not_available(qapp):
+    parent, dock, config = make_dock()
+    try:
+        label_settings = [
+            child.name() for child in dock.parameter.child("label_setting").children()
+        ]
+        assert "slide_label" not in label_settings
+        assert "slide_distance" not in label_settings
+    finally:
+        parent.close()
+        parent.deleteLater()
+        qapp.processEvents()
+
+
 @pytest.mark.parametrize("legacy_value", [False, True])
 def test_legacy_external_json_setting_is_not_restored_or_persisted(qapp, tmp_path, legacy_value):
     parent, dock, config = make_dock()
