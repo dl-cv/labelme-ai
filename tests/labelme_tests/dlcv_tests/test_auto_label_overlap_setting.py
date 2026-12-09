@@ -27,6 +27,13 @@ def test_keep_cross_category_overlap_setting_and_translation(qapp):
         parameter.setValue(True)
         assert parameter.value() is True
 
+        children = [
+            child.name() for child in dock.parameter.child("ai_auto_setting").children()
+        ]
+        assert children.index("keep_cross_category_overlap") < children.index(
+            "category_filter_list"
+        )
+
         assert tr_map["en_US"]["不同类别的重叠框都保留"] == (
             "Keep overlapping boxes of different classes")
         assert "Off: only the highest-scoring box is kept." in tr_map[
