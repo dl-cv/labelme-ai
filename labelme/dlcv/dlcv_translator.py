@@ -663,7 +663,7 @@ tr_map = {
         'top_left': '左上角',
         'bottom_right': '右下角',
         'convert img to gray': '将标注图片转换为灰度图',
-        'dim background for focus': '背景压暗（聚焦标注）',
+        'dim background for focus': '背景压暗',
         '压暗底图以突出标注，绘制和编辑不受影响':
         '压暗底图以突出标注，绘制和编辑不受影响',
         'keep prev scale': '图片缩放',
