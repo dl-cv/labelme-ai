@@ -521,6 +521,10 @@ tr_map = {
         'Use Bbox for auto annotation',
         '请输入需要自动标注的类别':
         'Please enter the categories to be automatically annotated',
+        '不同类别的重叠框都保留':
+        'Keep overlapping boxes of different classes',
+        '不同类别的重叠框都保留提示':
+        'When auto labeling finds overlapping boxes:\nOff: only the highest-scoring box is kept.\nOn: boxes of different classes are all kept; overlapping boxes of the same class still keep only one.',
         
         # ======界面风格======
         '界面风格(UI Theme)':

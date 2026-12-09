@@ -282,6 +282,14 @@ class SettingDock(QtWidgets.QDockWidget):
                         "value": "",
                         "tip": dlcv_tr("请输入需要自动标注的类别，多个类别用,或，隔开"),
                     },
+                    {
+                        "name": "keep_cross_category_overlap",
+                        "title": dlcv_tr("不同类别的重叠框都保留"),
+                        "type": "bool",
+                        "value": False,
+                        "default": False,
+                        "tip": dlcv_tr("不同类别的重叠框都保留提示"),
+                    },
                 ],
             },
         ]
