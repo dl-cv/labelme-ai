@@ -1212,6 +1212,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             return
         else:
             self.remLabels(self.canvas.deleteSelected())
+            self.shapeSelectionChanged([])
             self.setDirty()
             self.refresh_invalid_polygon_state()
             if self.noShapes():

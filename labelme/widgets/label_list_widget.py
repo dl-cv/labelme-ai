@@ -104,6 +104,22 @@ class LabelListWidgetItem(QtGui.QStandardItem):
         return '{}("{}")'.format(self.__class__.__name__, self.text())
 
 
+def merge_contiguous_rows(rows):
+    sorted_rows = sorted(set(rows))
+    if not sorted_rows:
+        return []
+    ranges = []
+    start = end = sorted_rows[0]
+    for row in sorted_rows[1:]:
+        if row == end + 1:
+            end = row
+        else:
+            ranges.append((start, end))
+            start = end = row
+    ranges.append((start, end))
+    return ranges
+
+
 class StandardItemModel(QtGui.QStandardItemModel):
     itemDropped = QtCore.Signal()
 
@@ -113,7 +129,7 @@ class StandardItemModel(QtGui.QStandardItemModel):
 
     def removeRows(self, *args, **kwargs):
         ret = super().removeRows(*args, **kwargs)
-        if not self._suppress_item_dropped:
+        if ret and not self._suppress_item_dropped:
             self.itemDropped.emit()
         return ret
 
@@ -175,37 +191,63 @@ class LabelListWidget(QtWidgets.QListView):
         self.model().setItem(self.model().rowCount(), 0, item)
 
     def removeItem(self, item):
-        index = self.model().indexFromItem(item)
-        self.model().removeRows(index.row(), 1)
+        self.removeItems([item])
 
     def removeItems(self, items):
-        rows = sorted(
-            {
-                self.model().indexFromItem(item).row()
-                for item in items
-                if self.model().indexFromItem(item).isValid()
-            }
+        model = self.model()
+        ranges = merge_contiguous_rows(
+            index.row()
+            for item in items
+            if item is not None
+            for index in (model.indexFromItem(item),)
+            if index.isValid()
         )
-        if not rows:
+        if not ranges:
             return
 
-        ranges = []
-        start = end = rows[0]
-        for row in rows[1:]:
-            if row == end + 1:
-                end = row
-            else:
-                ranges.append((start, end))
-                start = end = row
-        ranges.append((start, end))
-
-        model = self.model()
+        selection_model = self.selectionModel()
+        prev_blocked = selection_model.blockSignals(True)
+        prev_updates = self.updatesEnabled()
+        if len(ranges) > 1:
+            self.setUpdatesEnabled(False)
         model._suppress_item_dropped = True
         try:
             for start, end in reversed(ranges):
                 model.removeRows(start, end - start + 1)
         finally:
             model._suppress_item_dropped = False
+            if len(ranges) > 1:
+                self.setUpdatesEnabled(prev_updates)
+            selection_model.blockSignals(prev_blocked)
+
+    def selectShapes(self, shapes):
+        if not shapes:
+            return
+        model = self.model()
+        shape_to_row = {}
+        for row in range(model.rowCount()):
+            item = model.item(row, 0)
+            if item is not None:
+                shape_to_row[id(item.shape())] = row
+
+        rows = []
+        last_index = None
+        for shape in shapes:
+            row = shape_to_row.get(id(shape))
+            if row is not None:
+                rows.append(row)
+                last_index = model.index(row, 0)
+        ranges = merge_contiguous_rows(rows)
+        if not ranges:
+            return
+
+        selection = QtCore.QItemSelection()
+        for start, end in ranges:
+            selection.select(model.index(start, 0), model.index(end, 0))
+
+        self.selectionModel().select(selection, QtCore.QItemSelectionModel.Select)
+        if last_index is not None and last_index.isValid():
+            self.scrollTo(last_index)
 
     def selectItem(self, item):
         index = self.model().indexFromItem(item)
