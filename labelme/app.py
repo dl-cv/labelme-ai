@@ -1342,9 +1342,13 @@ class MainWindow(QtWidgets.QMainWindow):
         self.canvas.selectedShapes = selected_shapes
         for shape in self.canvas.selectedShapes:
             shape.selected = True
-            item = self.labelList.findItemByShape(shape)
-            self.labelList.selectItem(item)
-            self.labelList.scrollToItem(item)
+        if hasattr(self.labelList, "selectShapes"):
+            self.labelList.selectShapes(self.canvas.selectedShapes)
+        else:
+            for shape in self.canvas.selectedShapes:
+                item = self.labelList.findItemByShape(shape)
+                self.labelList.selectItem(item)
+                self.labelList.scrollToItem(item)
         self._noSelectionSlot = False
         n_selected = len(selected_shapes)
         self.actions.delete.setEnabled(n_selected)
@@ -1407,9 +1411,18 @@ class MainWindow(QtWidgets.QMainWindow):
         return (0, 255, 0)
 
     def remLabels(self, shapes):
-        shape_ids = {id(shape) for shape in shapes}
-        items = [item for item in self.labelList if id(item.shape()) in shape_ids]
-        self.labelList.removeItems(items)
+        if not shapes:
+            return
+        prev_no_selection_slot = self._noSelectionSlot
+        self._noSelectionSlot = True
+        try:
+            shape_ids = {id(shape) for shape in shapes}
+            items = [
+                item for item in self.labelList if id(item.shape()) in shape_ids
+            ]
+            self.labelList.removeItems(items)
+        finally:
+            self._noSelectionSlot = prev_no_selection_slot
 
     def loadShapes(self, shapes, replace=True):
         self._noSelectionSlot = True

@@ -647,9 +647,18 @@ class Canvas(QtWidgets.QWidget):
     def deleteSelected(self):
         deleted_shapes = []
         if self.selectedShapes:
-            for shape in self.selectedShapes:
-                self.shapes.remove(shape)
-                deleted_shapes.append(shape)
+            deleted_ids = {id(shape) for shape in self.selectedShapes}
+            existing_ids = {id(shape) for shape in self.shapes}
+            deleted_shapes = [
+                shape for shape in self.selectedShapes if id(shape) in existing_ids
+            ]
+            self.shapes = [
+                shape for shape in self.shapes if id(shape) not in deleted_ids
+            ]
+            if self.hShape is not None and id(self.hShape) in deleted_ids:
+                self.hShape = None
+                self.hVertex = None
+                self.hEdge = None
             self.storeShapes()
             self.selectedShapes = []
             self.update()
