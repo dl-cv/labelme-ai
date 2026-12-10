@@ -1211,10 +1211,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             self.setDirty()
             return
         else:
-            deleted_shapes = self.canvas.deleteSelected()
-            if not deleted_shapes:
-                return
-            self.remLabels(deleted_shapes)
+            self.remLabels(self.canvas.deleteSelected())
             self.shapeSelectionChanged([])
             self.setDirty()
             self.refresh_invalid_polygon_state()
@@ -2683,28 +2680,26 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         from shapely.geometry import Polygon
 
         polygon = Polygon(points_pos)
-        if polygon.is_valid:
-            return shape
+        if not polygon.is_valid:
+            repaired_points = self._repair_polygon_points_from_mask(points_pos)
+            if repaired_points is not None:
+                repaired_polygon = Polygon(repaired_points)
+                if repaired_polygon.is_valid and repaired_polygon.area > 0:
+                    shape.clear_points()
+                    for point in repaired_points:
+                        shape.addPoint(QtCore.QPointF(point[0], point[1]))
+                    return shape
 
-        repaired_points = self._repair_polygon_points_from_mask(points_pos)
-        if repaired_points is not None:
-            repaired_polygon = Polygon(repaired_points)
-            if repaired_polygon.is_valid and repaired_polygon.area > 0:
-                shape.clear_points()
-                for point in repaired_points:
-                    shape.addPoint(QtCore.QPointF(point[0], point[1]))
-                return shape
+            from shapely.validation import make_valid
 
-        from shapely.validation import make_valid
+            repaired_polygon = make_valid(polygon)
+            max_polygon = self._select_valid_polygon(repaired_polygon)
+            if max_polygon is None:
+                return None
 
-        repaired_polygon = make_valid(polygon)
-        max_polygon = self._select_valid_polygon(repaired_polygon)
-        if max_polygon is None:
-            return None
-
-        shape.clear_points()
-        for point in max_polygon.exterior.coords:
-            shape.addPoint(QtCore.QPointF(point[0], point[1]))
+            shape.clear_points()
+            for point in max_polygon.exterior.coords:
+                shape.addPoint(QtCore.QPointF(point[0], point[1]))
 
         if not self.is_shape_valid(shape):
             return None

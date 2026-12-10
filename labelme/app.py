@@ -1342,13 +1342,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.canvas.selectedShapes = selected_shapes
         for shape in self.canvas.selectedShapes:
             shape.selected = True
-        if hasattr(self.labelList, "selectShapes"):
-            self.labelList.selectShapes(self.canvas.selectedShapes)
-        else:
-            for shape in self.canvas.selectedShapes:
-                item = self.labelList.findItemByShape(shape)
-                self.labelList.selectItem(item)
-                self.labelList.scrollToItem(item)
+        self.labelList.selectShapes(self.canvas.selectedShapes)
         self._noSelectionSlot = False
         n_selected = len(selected_shapes)
         self.actions.delete.setEnabled(n_selected)
@@ -2257,6 +2251,7 @@ class MainWindow(QtWidgets.QMainWindow):
             self, self.tr("Attention"), msg, yes | no, yes
         ):
             self.remLabels(self.canvas.deleteSelected())
+            self.shapeSelectionChanged([])
             self.setDirty()
             if self.noShapes():
                 for action in self.actions.onShapesPresent:
