@@ -1407,9 +1407,9 @@ class MainWindow(QtWidgets.QMainWindow):
         return (0, 255, 0)
 
     def remLabels(self, shapes):
-        for shape in shapes:
-            item = self.labelList.findItemByShape(shape)
-            self.labelList.removeItem(item)
+        shape_ids = {id(shape) for shape in shapes}
+        items = [item for item in self.labelList if id(item.shape()) in shape_ids]
+        self.labelList.removeItems(items)
 
     def loadShapes(self, shapes, replace=True):
         self._noSelectionSlot = True

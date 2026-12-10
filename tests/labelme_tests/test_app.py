@@ -96,6 +96,32 @@ def test_MainWindow_open_json(qtbot, create_window, sample_data):
         window.close()
 
 
+@pytest.mark.gui
+def test_MainWindow_delete_all_shapes_is_single_undo_step(
+    qtbot, create_window, sample_data
+):
+    image_path = sample_data / "tutorial" / "apc2016_obj3.jpg"
+    window = create_window(filename=str(image_path))
+    _show_and_wait_image(qtbot, window)
+
+    shape_count = len(window.canvas.shapes)
+    assert shape_count > 1
+    window.canvas.selectShapes(window.canvas.shapes)
+    backup_count = len(window.canvas.shapesBackups)
+
+    window.deleteSelectedShape()
+
+    assert window.canvas.shapes == []
+    assert len(window.labelList) == 0
+    assert len(window.canvas.shapesBackups) == backup_count + 1
+
+    window.undoShapeEdit()
+
+    assert len(window.canvas.shapes) == shape_count
+    assert len(window.labelList) == shape_count
+    window.setClean()
+
+
 def create_MainWindow_with_directory(qtbot, create_window, sample_data):
     directory = sample_data / "raw"
     window = create_window()

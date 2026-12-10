@@ -107,9 +107,14 @@ class LabelListWidgetItem(QtGui.QStandardItem):
 class StandardItemModel(QtGui.QStandardItemModel):
     itemDropped = QtCore.Signal()
 
+    def __init__(self, *args, **kwargs):
+        super(StandardItemModel, self).__init__(*args, **kwargs)
+        self._suppress_item_dropped = False
+
     def removeRows(self, *args, **kwargs):
         ret = super().removeRows(*args, **kwargs)
-        self.itemDropped.emit()
+        if not self._suppress_item_dropped:
+            self.itemDropped.emit()
         return ret
 
 
@@ -172,6 +177,35 @@ class LabelListWidget(QtWidgets.QListView):
     def removeItem(self, item):
         index = self.model().indexFromItem(item)
         self.model().removeRows(index.row(), 1)
+
+    def removeItems(self, items):
+        rows = sorted(
+            {
+                self.model().indexFromItem(item).row()
+                for item in items
+                if self.model().indexFromItem(item).isValid()
+            }
+        )
+        if not rows:
+            return
+
+        ranges = []
+        start = end = rows[0]
+        for row in rows[1:]:
+            if row == end + 1:
+                end = row
+            else:
+                ranges.append((start, end))
+                start = end = row
+        ranges.append((start, end))
+
+        model = self.model()
+        model._suppress_item_dropped = True
+        try:
+            for start, end in reversed(ranges):
+                model.removeRows(start, end - start + 1)
+        finally:
+            model._suppress_item_dropped = False
 
     def selectItem(self, item):
         index = self.model().indexFromItem(item)
