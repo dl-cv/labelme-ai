@@ -194,10 +194,12 @@ def main():
         logger.error(f"WebSocket initialization failed: {e}")
 
     from labelme.dlcv.store import STORE
+    from labelme.dlcv.ui_font import install_ui_fonts
     translator = QtCore.QTranslator()
     STORE.q_translator = translator
 
     app = QtWidgets.QApplication(sys.argv)
+    install_ui_fonts(app)
     app.setApplicationName(__appname__)
     app.setWindowIcon(newIcon("icon"))
     app.installTranslator(translator)
