@@ -154,7 +154,6 @@ def main():
             filename = None
         elif os.path.isdir(filename):
             filename = None
-        # https://bbs2.dlcv.com.cn/t/topic/1532
         elif len(filename) == 3 and filename[1] == ':' and filename[0].isalpha():
             filename = None
     # extra End
