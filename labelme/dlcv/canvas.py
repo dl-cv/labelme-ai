@@ -6,46 +6,31 @@ from labelme.dlcv.zoom_preview import paint_zoom_preview
 from labelme.widgets.canvas import *
 
 
-def _shape_layer_area(shape) -> float:
-    """估算标注图层的面积，面积越小绘制层级越靠上、点击越优先。"""
-    if shape is None:
-        return 0.0
+def shape_layer_area(shape) -> float:
+    """估算标注面积，用于确定大在下小在上的图层和拾取顺序。"""
     mask = getattr(shape, "mask", None)
     if mask is not None:
-        try:
-            return float((mask != 0).sum())
-        except Exception:
-            pass
-    points = getattr(shape, "points", None)
-    if not points:
-        return 0.0
+        return float((mask != 0).sum())
+    points = getattr(shape, "points", None) or ()
     kind = getattr(shape, "shape_type", None)
-    if kind in ("point", "points", "line", "linestrip"):
+    if not points or kind in ("point", "points", "line", "linestrip"):
         return 0.0
-    if kind in ("rectangle", "mask"):
-        if len(points) < 2:
-            return 0.0
+    if kind in ("rectangle", "mask") and len(points) >= 2:
         return abs((points[1].x() - points[0].x()) * (points[1].y() - points[0].y()))
-    if kind == "circle":
-        if len(points) < 2:
-            return 0.0
-        dx = points[1].x() - points[0].x()
-        dy = points[1].y() - points[0].y()
-        return math.pi * (dx * dx + dy * dy)
+    if kind == "circle" and len(points) >= 2:
+        return math.pi * ((points[1].x() - points[0].x()) ** 2 + (points[1].y() - points[0].y()) ** 2)
     if len(points) < 3:
         return 0.0
-    area = 0.0
     prev = points[-1]
+    area = 0.0
     for curr in points:
         area += prev.x() * curr.y() - curr.x() * prev.y()
         prev = curr
     return abs(area) * 0.5
 
 
-def _shape_near_point(shape, pos: QtCore.QPointF, margin: float = 0.0) -> bool:
-    """用包围盒快速筛除明显不在鼠标附近的标注，避免排序开销过大。"""
-    if shape is None:
-        return False
+def shape_near_point(shape, pos: QtCore.QPointF, margin: float = 0.0) -> bool:
+    """快速判断点是否在标注包围盒附近。"""
     if getattr(shape, "mask", None) is not None:
         return True
     points = getattr(shape, "points", None)
@@ -58,10 +43,7 @@ def _shape_near_point(shape, pos: QtCore.QPointF, margin: float = 0.0) -> bool:
         return abs(px - cx) <= limit and abs(py - cy) <= limit
     xs = [p.x() for p in points]
     ys = [p.y() for p in points]
-    return (
-        min(xs) - margin <= px <= max(xs) + margin
-        and min(ys) - margin <= py <= max(ys) + margin
-    )
+    return min(xs) - margin <= px <= max(xs) + margin and min(ys) - margin <= py <= max(ys) + margin
 
 
 class CustomCanvas(Canvas):
@@ -538,39 +520,29 @@ class Canvas(CustomCanvas):
         self.prevPoint = None
         super().loadShapes(shapes, replace=replace)
 
-    def _paint_order_shapes(self, shapes=None):
-        """按图层顺序返回待绘制形状：面积大的在底层先画，面积小的在顶层后画。"""
-        source = self.shapes if shapes is None else shapes
-        if len(source) <= 1:
-            return list(source)
-        return sorted(source, key=_shape_layer_area, reverse=True)
-
-    def _hit_order_shapes(self, pos=None, margin: float = 0.0):
-        """按顶层到底层顺序返回可见形状：面积小的优先，同面积后创建优先。"""
+    def ordered_shapes_for_hit(self, pos=None, margin: float = 0.0, shape_type=None):
+        """按小目标优先、同面积后创建优先返回可见形状列表。"""
         candidates = [
-            shape
-            for shape in reversed(self.shapes)
+            shape for shape in reversed(self.shapes)
             if self.isVisible(shape)
-            and (pos is None or _shape_near_point(shape, pos, margin))
+            and (shape_type is None or shape.shape_type == shape_type)
+            and (pos is None or shape_near_point(shape, pos, margin))
         ]
         if len(candidates) > 1:
-            candidates.sort(key=_shape_layer_area)
+            candidates.sort(key=shape_layer_area)
         return candidates
 
     def selectShapePoint(self, point, multiple_selection_mode):
-        """选择包含该点的最顶层形状（小目标优先，同面积后创建优先）。"""
+        """选中点中位置的最顶层形状，面积相同时后创建优先。"""
         if self.selectedVertex():
-            index, shape = self.hVertex, self.hShape
-            shape.highlightVertex(index, shape.MOVE_VERTEX)
+            self.hShape.highlightVertex(self.hVertex, self.hShape.MOVE_VERTEX)
         else:
-            for shape in self._hit_order_shapes(point, margin=1e-3):
+            for shape in self.ordered_shapes_for_hit(point, margin=1e-3):
                 if shape.containsPoint(point):
                     self.setHiding()
                     if shape not in self.selectedShapes:
-                        if multiple_selection_mode:
-                            self.selectionChanged.emit(self.selectedShapes + [shape])
-                        else:
-                            self.selectionChanged.emit([shape])
+                        selected = (self.selectedShapes + [shape]) if multiple_selection_mode else [shape]
+                        self.selectionChanged.emit(selected)
                         self.hShapeIsSelected = False
                     else:
                         self.hShapeIsSelected = True
@@ -757,23 +729,14 @@ class Canvas(CustomCanvas):
                 if self.selectedVertex():
                     self.mouse_left_click(ev, pos)
                     return
-                # 检查是否启用箭头显示
                 if getattr(STORE, 'canvas_display_rotation_arrow', True):
-                    # 遍历所有可见的旋转框，面积小的优先检查箭头
-                    rotation_shapes = [
-                        s for s in reversed(self.shapes)
-                        if self.isVisible(s) and s.shape_type == "rotation"
-                    ]
-                    if len(rotation_shapes) > 1:
-                        rotation_shapes.sort(key=_shape_layer_area)
-                    for shape in rotation_shapes:
-                        # 检查是否点击在箭头上
+                    for shape in self.ordered_shapes_for_hit(shape_type="rotation"):
                         if shape.isArrowHit(pos, self.epsilon):
                             self.draggingArrow = True
                             self.hArrowShape = shape
                             self._begin_rotation_edit(shape)
                             self.deSelectShape()
-                            self.selectShapes([shape])  # 修改为selectShapes
+                            self.selectShapes([shape])
                             self.update()
                             return
 
@@ -1250,7 +1213,7 @@ class Canvas(CustomCanvas):
         self.setToolTip(self.tr("Image"))
         effective_scale = max(min(self.scale, getattr(Shape, "scale", self.scale)), 1e-6)
         hover_margin = self.epsilon / effective_scale + 1e-3
-        for shape in self._hit_order_shapes(pos, margin=hover_margin):
+        for shape in self.ordered_shapes_for_hit(pos, margin=hover_margin):
             # 旋转框等不可插点的形状无需计算最近边；顶点命中后也无需算边。
             index = shape.nearestVertex(pos, self.epsilon)
             index_edge = (
@@ -1503,7 +1466,7 @@ class Canvas(CustomCanvas):
 
                                 if modify_existing:
                                     # 从上到下遍历形状（面积小的优先，同面积后创建优先）
-                                    for shape in self._hit_order_shapes():
+                                    for shape in self.ordered_shapes_for_hit():
                                         # 跳过非多边形形状
                                         if shape.shape_type not in [
                                                 'polygon', 'rectangle'
@@ -1934,18 +1897,14 @@ class Canvas(CustomCanvas):
             paint_zoom_preview(p, outlines, self.scale, visible_rect, render_settings)
             shapes_to_paint = detailed
         visible_shapes = [
-            shape
-            for shape in shapes_to_paint
+            shape for shape in shapes_to_paint
             if (shape.selected or not self._hideBackround)
             and self.isVisible(shape)
-            and (
-                not cull_shapes
-                or shape.paintBounds(self.scale, render_settings).intersects(
-                    visible_rect
-                )
-            )
+            and (not cull_shapes or shape.paintBounds(self.scale, render_settings).intersects(visible_rect))
         ]
-        for shape in self._paint_order_shapes(visible_shapes):
+        if len(visible_shapes) > 1:
+            visible_shapes.sort(key=shape_layer_area, reverse=True)
+        for shape in visible_shapes:
             shape.fill = shape.selected or shape == self.hShape
             shape.paint(p, render_settings)
         if self.current:
