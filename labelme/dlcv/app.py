@@ -155,6 +155,9 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         self._resume_controller = ResumeController(self)
         # 2.5D管理器
         STORE.register_main_window(self)
+        from labelme.dlcv.ui_font import install_ui_fonts
+
+        install_ui_fonts(QtWidgets.QApplication.instance())
         super().__init__(config, filename, output, output_file, output_dir)
         if not hasattr(self, "canvas_offsets"):
             self.canvas_offsets = {}
