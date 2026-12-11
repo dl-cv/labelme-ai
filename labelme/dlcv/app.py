@@ -456,7 +456,6 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
                 cleaned.pop()
             return cleaned
 
-        # https://bbs2.dlcv.com.cn/t/topic/1690
         # 顶栏工具条移除：加载标签文件 / 保存标签文件 / Save 按钮
         # - 仅移除“工具条入口”，文件菜单中的保存等能力仍保留
         if self.actions.save in self.actions.tool:
@@ -467,7 +466,6 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             if act in self.actions.tool:
                 self.actions.tool.remove(act)
 
-        # https://bbs2.dlcv.com.cn/t/topic/1690
         # 将「AI Mask Model」从工具条移除（改到右下角设置面板）
         old_ai_combo = getattr(self, "_selectAiModelComboBox", None)
 
@@ -1310,7 +1308,6 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             self.setDirty()
             self.refresh_invalid_polygon_state()
 
-            # https://bbs2.dlcv.com.cn/t/topic/1048/3
             # 保存 label.txt
             label_txt_path = Path(self.fileListWidget.tree_widget.get_root_dir()) / "label.txt"
             self._save_label_txt(label_txt_path)
@@ -1957,7 +1954,6 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
                 self.proj_manager.assign_json_files(root_path)
         # extra End
 
-        # https://bbs2.dlcv.com.cn/t/topic/1048/3
         dirpath = Path(dirpath)
         label_txt_path = Path(dirpath) / "label.txt"
         if label_txt_path.exists():
@@ -2240,7 +2236,6 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             ai_widget.setSizePolicy(
                 QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Preferred
             )
-            # https://bbs2.dlcv.com.cn/t/topic/1690
             # 自动标注区域最大宽度：超过后控件保持左对齐，避免过长影响观感
             max_ai_toolbar_width = 520
 
@@ -2306,7 +2301,6 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             if len(sys.argv) > 1:  # 右键打开文件夹
                 path_dir = sys.argv[1]
 
-                # https://bbs2.dlcv.com.cn/t/topic/1532
                 if len(path_dir) == 3 and path_dir[1] == ":" and path_dir[0].isalpha():
                     path_dir = f"{path_dir[0]}:"
 
