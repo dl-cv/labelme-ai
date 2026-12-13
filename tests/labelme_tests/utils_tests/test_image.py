@@ -1,31 +1,34 @@
-import os.path as osp
+import io
+import json
+from pathlib import Path
 
 import numpy as np
 import PIL.Image
+import pytest
 
 from labelme.utils import image as image_module
 
-from .util import data_dir
-from .util import get_img_and_data
+SAMPLE = Path(__file__).resolve().parents[3] / "examples/tutorial/apc2016_obj3.jpg"
 
 
 def test_img_b64_to_arr():
-    img, _ = get_img_and_data()
+    data = json.loads(SAMPLE.with_suffix(".json").read_text(encoding="utf-8"))
+    img = image_module.img_b64_to_arr(data["imageData"])
     assert img.dtype == np.uint8
-    assert img.shape == (907, 1210, 3)
+    with PIL.Image.open(SAMPLE) as original:
+        np.testing.assert_array_equal(img, np.asarray(original))
 
 
-def test_img_arr_to_b64():
-    img_file = osp.join(data_dir, "apc2016_obj3.jpg")
-    img_arr = np.asarray(PIL.Image.open(img_file))
+@pytest.mark.parametrize("shape", [(3, 5), (3, 5, 3), (3, 5, 4)])
+def test_img_arr_to_b64(shape):
+    img_arr = np.arange(np.prod(shape), dtype=np.uint8).reshape(shape)
     img_b64 = image_module.img_arr_to_b64(img_arr)
     img_arr2 = image_module.img_b64_to_arr(img_b64)
-    np.testing.assert_allclose(img_arr, img_arr2)
+    np.testing.assert_array_equal(img_arr, img_arr2)
 
 
 def test_img_data_to_png_data():
-    img_file = osp.join(data_dir, "apc2016_obj3.jpg")
-    with open(img_file, "rb") as f:
-        img_data = f.read()
-    png_data = image_module.img_data_to_png_data(img_data)
-    assert isinstance(png_data, bytes)
+    png_data = image_module.img_data_to_png_data(SAMPLE.read_bytes())
+    with PIL.Image.open(io.BytesIO(png_data)) as png, PIL.Image.open(SAMPLE) as jpg:
+        assert png.format == "PNG"
+        np.testing.assert_array_equal(np.asarray(png), np.asarray(jpg))

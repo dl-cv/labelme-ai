@@ -36,13 +36,11 @@ def test_point_in_image_edges():
     assert not point_in_image(0, IMG_H + 1, IMG_W, IMG_H)
 
 
-def test_clip_closed_coords_partial_right(make_shape):
+def test_clip_closed_coords_partial_right():
     coords = [(90, 10), (120, 10), (120, 40), (90, 40)]
     clipped = clip_closed_coords(coords, IMG_W, IMG_H)
     assert clipped is not None
-    xs = [c[0] for c in clipped]
-    assert max(xs) <= IMG_W + 1e-6
-    assert min(xs) >= 90 - 1e-6
+    assert set(clipped) == {(90, 10), (100, 10), (100, 40), (90, 40)}
 
 
 def test_clip_closed_coords_fully_outside():
@@ -181,7 +179,7 @@ def test_apply_paste_same_image_second_paste_more_offset(make_shape):
 
 
 def test_apply_paste_same_image_offset_then_clip(make_shape):
-    shape = make_shape("polygon", [(10, 10), (20, 10), (20, 20)])
+    shape = make_shape("polygon", [(90, 70), (99, 70), (99, 79), (90, 79)])
     kept = apply_paste_transform(
         [shape],
         same_image=True,
@@ -192,19 +190,21 @@ def test_apply_paste_same_image_offset_then_clip(make_shape):
         offset=5,
     )
     assert len(kept) == 1
-    assert _pts(kept[0]) == [(15, 15), (25, 15), (25, 25)]
+    assert set(_pts(kept[0])) == {(95, 75), (100, 75), (100, 80), (95, 80)}
 
 
-def test_apply_paste_other_image_keeps_coords(make_shape):
+def test_apply_paste_other_image_keeps_only_visible_shapes(make_shape):
     shape = make_shape("polygon", [(10, 10), (20, 10), (20, 20)])
+    outside = make_shape("polygon", [(200, 10), (220, 10), (220, 40)])
     kept = apply_paste_transform(
-        [shape],
+        [outside, shape],
         same_image=False,
         follow_mouse=False,
         mouse_xy=None,
         max_x=IMG_W,
         max_y=IMG_H,
     )
+    assert kept == [shape]
     assert _pts(kept[0]) == [(10, 10), (20, 10), (20, 20)]
 
 
@@ -224,19 +224,6 @@ def test_apply_paste_follow_mouse_then_clip_overflow(make_shape):
     assert max(xs) <= IMG_W + 1e-6
     assert max(ys) <= IMG_H + 1e-6
     assert min(p.x() for p in kept[0].points) == pytest.approx(80)
-
-
-def test_apply_paste_all_outside_dropped(make_shape):
-    shape = make_shape("polygon", [(200, 10), (220, 10), (220, 40)])
-    kept = apply_paste_transform(
-        [shape],
-        same_image=False,
-        follow_mouse=False,
-        mouse_xy=None,
-        max_x=IMG_W,
-        max_y=IMG_H,
-    )
-    assert kept == []
 
 
 def test_clipboard_roundtrip_polygon(real_shape):
@@ -284,11 +271,19 @@ def test_compute_paste_delta_empty_and_follow_without_mouse(make_shape):
     ) == (0.0, 0.0)
 
 
-def test_clip_mask_overhang(make_shape):
-    mask = np.ones((30, 70), dtype=np.uint8)
-    shape = make_shape("mask", [(80, 10), (150, 40)], mask=mask)
+@pytest.mark.parametrize(
+    "points, bounds, region",
+    [
+        ([(-2, -1), (4, 3)], [(0, 0), (4, 3)], np.s_[1:, 2:]),
+        ([(96, 77), (102, 81)], [(96, 77), (100, 80)], np.s_[:3, :4]),
+    ],
+)
+def test_clip_mask_overhang(make_shape, points, bounds, region):
+    mask = np.arange(24, dtype=np.uint8).reshape(4, 6)
+    shape = make_shape("mask", points, mask=mask)
     assert clip_shape_to_image(shape, IMG_W, IMG_H) is True
-    assert shape.points[1].x() == pytest.approx(IMG_W)
+    assert _pts(shape) == bounds
+    np.testing.assert_array_equal(shape.mask, mask[region])
 
 
 def test_clip_mask_fully_outside(make_shape):
@@ -325,25 +320,27 @@ def test_clip_rotation_larger_than_image_becomes_polygon(make_shape):
 
 
 def test_clip_invalid_bowtie_closed():
+    from shapely.geometry import Polygon
+
     coords = [(0, 0), (40, 40), (40, 0), (0, 40)]
     clipped = clip_closed_coords(coords, IMG_W, IMG_H)
-    assert clipped is None or len(clipped) >= 3
+    triangle = Polygon(clipped)
+    assert triangle.is_valid and triangle.area == pytest.approx(400)
 
 
 def test_clipboard_roundtrip_with_mask(real_shape):
     shape = real_shape("polygon", [(10, 10), (20, 10), (20, 20)])
-    shape.mask = np.ones((3, 3), dtype=np.uint8)
+    shape.mask = np.eye(3, dtype=np.uint8)
     data = format_shape_for_clipboard(shape)
     restored = create_shape_from_data(data)
-    assert restored.mask.shape == (3, 3)
+    np.testing.assert_array_equal(restored.mask, shape.mask)
 
 
 def test_clip_open_reenter_keeps_longest_segment():
     # 出图再入图 → MultiLineString，取最长段
-    coords = [(-20, 10), (10, 10), (10, -20), (90, -20), (90, 10), (150, 10)]
+    coords = [(-20, 10), (10, 10), (10, -20), (70, -20), (70, 10), (150, 10)]
     clipped = clip_open_coords(coords, IMG_W, IMG_H)
-    assert clipped is not None
-    assert all(0 <= x <= IMG_W and 0 <= y <= IMG_H for x, y in clipped)
+    assert clipped == [(70, 0), (70, 10), (100, 10)]
 
 
 def test_clip_circle_fully_outside_dropped(real_shape):
@@ -390,21 +387,24 @@ def test_clip_line_fully_outside(make_shape):
 
 
 def test_clip_tiny_sliver_closed_none():
-    # 与图像几乎不相交的极细条
-    coords = [(100.0000005, 10), (100.0000006, 10), (100.0000006, 11)]
+    # 和图像确实相交，但相交区域面积小于 1e-6。
+    coords = [(99.9999995, 10), (101, 10), (101, 11), (99.9999995, 11)]
     assert clip_closed_coords(coords, IMG_W, IMG_H) is None
 
 
-def test_clip_open_empty_intersection():
-    assert clip_open_coords([(200, 200), (250, 250)], IMG_W, IMG_H) is None
-
-
-def test_replace_keeps_polygon_close(make_shape):
+def test_replace_closes_polygon_and_rebuilds_point_labels(real_shape):
     from labelme.dlcv.utils.clip_paste import replace_shape_points
 
-    shape = make_shape("polygon", [(10, 10), (20, 10), (20, 20)])
-    replace_shape_points(shape, [(1, 1), (2, 1), (2, 2)])
-    assert len(shape.points) == 3
+    shape = real_shape("polygon", [(10, 10), (20, 10), (20, 20)])
+    shape.setOpen()
+    points = [(1, 1), (2, 1), (2, 2), (1, 2)]
+    replace_shape_points(shape, points)
+    assert shape.isClosed()
+    assert _pts(shape) == points
+    assert shape.point_labels == [1, 1, 1, 1]
+
+
+def test_paste_without_mouse_keeps_coordinates(make_shape):
     shape = make_shape("polygon", [(10, 10), (20, 10), (20, 20)])
     kept = apply_paste_transform(
         [shape],
@@ -415,4 +415,3 @@ def test_replace_keeps_polygon_close(make_shape):
         max_y=IMG_H,
     )
     assert _pts(kept[0]) == [(10, 10), (20, 10), (20, 20)]
-
