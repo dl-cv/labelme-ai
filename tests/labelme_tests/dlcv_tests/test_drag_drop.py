@@ -1,11 +1,10 @@
 from labelme.dlcv.utils.drag_drop import get_drop_target
 
 
-def test_get_drop_target_directory(tmp_path):
-    directory, filename = get_drop_target([tmp_path], ["png", "jpg"])
-
-    assert directory == str(tmp_path)
-    assert filename is None
+def test_get_drop_target_rejects_multiple_targets(tmp_path):
+    image_path = tmp_path / "selected.PNG"
+    image_path.touch()
+    assert get_drop_target([tmp_path, image_path], ["png", "jpg"]) == (None, None)
 
 
 def test_get_drop_target_image(tmp_path):
@@ -50,7 +49,7 @@ class _DropEvent:
         self.ignored = True
 
 
-def _drop(paths):
+def _drop(paths, may_continue=True):
     from labelme.dlcv.app import MainWindow
 
     opened = []
@@ -58,7 +57,7 @@ def _drop(paths):
     class Window:
         @staticmethod
         def mayContinue():
-            return True
+            return may_continue
 
         @staticmethod
         def _openDirectory(directory, filename=None):
@@ -86,3 +85,17 @@ def test_drop_image_opens_parent_directory_and_selects_image(tmp_path):
     assert opened == [(str(tmp_path), str(image_path))]
     assert event.accepted is True
     assert event.ignored is False
+
+
+def test_drop_rejects_unsupported_type(tmp_path):
+    unsupported = tmp_path / "notes.txt"
+    unsupported.touch()
+    opened, event = _drop([str(unsupported)])
+    assert opened == []
+    assert event.accepted is False and event.ignored is True
+
+
+def test_drop_cancelled_by_user_does_not_open(tmp_path):
+    opened, event = _drop([str(tmp_path)], may_continue=False)
+    assert opened == []
+    assert event.accepted is False and event.ignored is True

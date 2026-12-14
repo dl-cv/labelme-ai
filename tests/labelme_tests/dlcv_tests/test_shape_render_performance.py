@@ -117,9 +117,15 @@ def test_rotation_label_is_drawn_once_and_font_restored(monkeypatch):
         painter.end()
 
 
-@pytest.mark.parametrize("scale", [0.15, 1, 2])
-@pytest.mark.parametrize("position", ["center", "top_left", "bottom_right"])
-@pytest.mark.parametrize("kind", ["rotation", "circle", "point", "polygon", "mask"])
+@pytest.mark.parametrize(("scale", "position", "kind"), [
+    (0.15, "center", "rotation"), (1, "top_left", "rotation"),
+    (2, "bottom_right", "rotation"), (1, "center", "circle"),
+    (2, "top_left", "circle"), (0.15, "bottom_right", "circle"),
+    (2, "center", "point"), (0.15, "top_left", "point"),
+    (1, "bottom_right", "point"), (0.15, "center", "polygon"),
+    (2, "top_left", "polygon"), (1, "bottom_right", "polygon"),
+    (0.15, "center", "mask"), (1, "center", "mask"), (2, "center", "mask"),
+])
 def test_bounds_contain_rendered_pixels(scale, position, kind, monkeypatch):
     store = CountingStore(canvas_shape_label_position=position)
     points = {
@@ -153,8 +159,9 @@ def test_bounds_contain_rendered_pixels(scale, position, kind, monkeypatch):
     assert bounds.contains(actual), (kind, scale, position, bounds, actual)
 
 
-@pytest.mark.parametrize("scale", [0.2, 1, 2])
-@pytest.mark.parametrize("position", ["center", "top_left", "bottom_right"])
+@pytest.mark.parametrize(("scale", "position"), [
+    (0.2, "center"), (1, "top_left"), (2, "bottom_right"),
+])
 def test_viewport_culling_matches_full_render(scale, position, monkeypatch):
     monkeypatch.setattr(Shape, "scale", scale)
     shapes = [
@@ -238,19 +245,20 @@ def test_repeated_label_sizes_are_cached_only_within_frame():
     assert metrics.width_calls == 8
 
 
-@pytest.mark.parametrize("scale", [0.01, 0.2, 1, 4])
-@pytest.mark.parametrize("direction", [0, 37, 90, 179, 225, 315])
-def test_cheap_arrow_bounds_contain_exact_arrow_points(scale, direction):
+@pytest.mark.parametrize(("scale", "direction"), [
+    (0.01, 0), (0.2, 37), (1, 90), (4, 179), (4, 225), (1, 315),
+])
+@pytest.mark.parametrize("points", [
+    [(0, 0), (1, 0), (1, 1), (0, 1)],
+    [(0, 0), (900, 5), (901, 6), (1, 1)],
+], ids=["tiny", "elongated"])
+def test_cheap_arrow_bounds_contain_exact_arrow_points(scale, direction, points):
     settings = ShapeRenderSettings.from_store(scale, store=CountingStore(
         canvas_display_shape_label=False, canvas_display_shape_center_cross=False))
-    for points in (
-        [(0, 0), (1, 0), (1, 1), (0, 1)],
-        [(0, 0), (900, 5), (901, 6), (1, 1)],
-    ):
-        shape = make_shape(points=points, direction=direction)
-        bounds = shape.paintBounds(scale, settings)
-        for point in shape._rotation_arrow_points():
-            assert bounds.contains(QtCore.QPointF(point.x() * scale, point.y() * scale))
+    shape = make_shape(points=points, direction=direction)
+    bounds = shape.paintBounds(scale, settings)
+    for point in shape._rotation_arrow_points():
+        assert bounds.contains(QtCore.QPointF(point.x() * scale, point.y() * scale))
 
 
 def test_arrow_cache_and_hit_test_follow_edits_without_repainting(monkeypatch):

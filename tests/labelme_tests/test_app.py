@@ -5,6 +5,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from qtpy.QtWidgets import QMessageBox
 
 from labelme.config import get_config
 from labelme.dlcv.app import MainWindow
@@ -61,7 +62,9 @@ def _show_and_wait_image(qtbot, window):
 def test_MainWindow_open(create_window):
     window = create_window()
     window.show()
-    window.close()
+    assert not window.actions.save.isEnabled()
+    assert not window.canvas.shapes
+    assert window.close()
 
 
 @pytest.mark.gui
@@ -84,10 +87,13 @@ def test_MainWindow_open_json(qtbot, create_window, sample_data):
         _show_and_wait_image(qtbot, window)
         assert window.labelFile is not None
         assert window.canvas.shapes
-        expected = json.loads(image_path.with_suffix(".json").read_text(encoding="utf-8"))
+        expected = json.loads(
+            image_path.with_suffix(".json").read_text(encoding="utf-8")
+        )
         assert Path(window.imagePath).resolve() == image_path.resolve()
         assert (window.image.width(), window.image.height()) == (
-            expected["imageWidth"], expected["imageHeight"]
+            expected["imageWidth"],
+            expected["imageHeight"],
         )
         assert [
             [[p.x(), p.y()] for p in shape.points] for shape in window.canvas.shapes
@@ -122,37 +128,29 @@ def test_MainWindow_delete_all_shapes_is_single_undo_step(
     window.setClean()
 
 
-def create_MainWindow_with_directory(qtbot, create_window, sample_data):
+@pytest.mark.gui
+def test_MainWindow_next_and_previous_images(
+    qtbot, create_window, sample_data, monkeypatch
+):
     directory = sample_data / "raw"
     window = create_window()
     window.importDirImages(str(directory), load=False)
-    window.loadFile(window.imageList[0])
+    first_path, second_path = window.imageList[:2]
+    window.loadFile(first_path)
     _show_and_wait_image(qtbot, window)
-    return window
-
-
-@pytest.mark.gui
-def test_MainWindow_openNextImg(qtbot, create_window, sample_data):
-    window = create_MainWindow_with_directory(qtbot, create_window, sample_data)
-    first_path = window.filename
-    window.setClean()
     window.openNextImg()
-    assert window.filename != first_path
+    assert window.filename == second_path
     assert not window.image.isNull()
-    window.setClean()
-
-
-@pytest.mark.gui
-def test_MainWindow_openPrevImg(qtbot, create_window, sample_data):
-    window = create_MainWindow_with_directory(qtbot, create_window, sample_data)
-    first_path = window.filename
-    window.setClean()
-    window.openNextImg()
-    window.setClean()
+    # 手动保存模式下，取消应保留当前图片，放弃修改后才允许后退。
+    window.setDirty()
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.Cancel)
+    window.openPrevImg()
+    assert window.filename == second_path and window.dirty
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: QMessageBox.Discard)
     window.openPrevImg()
     assert window.filename == first_path
     assert not window.image.isNull()
-    window.setClean()
+    assert not Path(second_path).with_suffix(".json").exists()
 
 
 @pytest.mark.gui
@@ -176,3 +174,7 @@ def test_MainWindow_annotate_jpg(qtbot, create_window, sample_data):
     )
     window.saveFile()
     assert_labelfile_sanity(str(output_path))
+    saved = json.loads(output_path.read_text(encoding="utf-8"))
+    (shape,) = saved["shapes"]
+    assert (shape["label"], shape["shape_type"]) == ("whole", "polygon")
+    assert shape["points"] == [[100, 100], [100, 238], [400, 238], [400, 100]]

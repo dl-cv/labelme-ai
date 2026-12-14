@@ -109,15 +109,6 @@ def test_default_size_scales_with_logical_screen_dpi(monkeypatch, dpi, expected_
     assert window.size() == expected_size, f"逻辑 DPI 为 {dpi} 时应按屏幕比例设置默认尺寸"
 
 
-def test_96_logical_dpi_keeps_default_scale_when_qt_handles_high_dpi(monkeypatch):
-    set_screens(monkeypatch, selected=ScreenStub(QtCore.QRect(0, 0, 1920, 1080), dpi=96))
-    window = WindowStub(QtCore.QSize(320, 240))
-
-    ensure_window_in_screen(window)
-
-    assert window.size() == QtCore.QSize(1440, 900), "Qt 已按高 DPI 缩放时仍使用逻辑 DPI 计算"
-
-
 def test_small_screen_limits_default_size(monkeypatch):
     set_screens(monkeypatch, selected=ScreenStub(QtCore.QRect(0, 0, 400, 300)))
     window = WindowStub(QtCore.QSize(320, 240))
@@ -230,6 +221,7 @@ def test_new_window_without_saved_position_is_centered(monkeypatch):
     ensure_window_in_screen(window)
 
     assert (window.x(), window.y()) == (240, 102), "新窗口应在预留屏幕区域内居中"
+    assert window.size() == QtCore.QSize(1440, 900), "96 DPI 下应使用默认尺寸"
 
 
 def test_no_screens_leaves_window_unchanged(monkeypatch):

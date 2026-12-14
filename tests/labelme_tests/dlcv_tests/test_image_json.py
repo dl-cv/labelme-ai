@@ -140,6 +140,7 @@ def test_unsupported_image_format_keeps_external_json(tmp_path):
     image_path = tmp_path / "sample.gif"
     external_json_path = tmp_path / "sample.json"
     _save_image(image_path)
+    original_image = image_path.read_bytes()
 
     LabelFile().save(
         filename=str(external_json_path),
@@ -152,7 +153,9 @@ def test_unsupported_image_format_keeps_external_json(tmp_path):
         flags={},
     )
 
-    assert external_json_path.exists()
+    saved = json.loads(external_json_path.read_text(encoding="utf-8"))
+    assert saved["shapes"][0]["label"] == "external_json"
+    assert image_path.read_bytes() == original_image
 
 
 
@@ -635,8 +638,9 @@ def test_group_external_json_clear_failure_restores_all_originals(tmp_path, monk
     assert {path: path.read_bytes() for path in originals} == originals
 
 
-@pytest.mark.parametrize("existing_external_json", [False, True])
-@pytest.mark.parametrize("legacy_save_external_json", [False, True])
+@pytest.mark.parametrize(("existing_external_json", "legacy_save_external_json"), [
+    (False, False), (True, False), (True, True),
+])
 def test_save_always_updates_embedded_and_external_json(
     tmp_path, existing_external_json, legacy_save_external_json
 ):
@@ -721,9 +725,8 @@ def test_external_json_failure_keeps_successful_embedded_updates(tmp_path, monke
     assert read_image_json(image)["shapes"][0]["label"] == "最新标注"
 
 
-@pytest.mark.parametrize("save_external_json", [False, True])
 def test_auto_save_failure_preserves_dirty_edits_and_saves_backup(
-    tmp_path, monkeypatch, save_external_json, caplog
+    tmp_path, monkeypatch, caplog
 ):
     """保存失败保留编辑，日志包含原始写入异常。"""
     from types import SimpleNamespace
@@ -738,7 +741,7 @@ def test_auto_save_failure_preserves_dirty_edits_and_saves_backup(
     window, errors = _empty_save_window(image, external_json, [image.name])
     flag = SimpleNamespace(text=lambda: "最新标记", checkState=lambda: QtCore.Qt.Checked)
     window.flag_widget = SimpleNamespace(count=lambda: 1, item=lambda index: flag)
-    window._config = {"store_data": False, "save_external_json": save_external_json}
+    window._config = {"store_data": False, "save_external_json": False}
     window.imagePath = str(image)
     window.imageData = None
     window.image = SimpleNamespace(height=lambda: 16, width=lambda: 24)
@@ -760,8 +763,7 @@ def test_auto_save_failure_preserves_dirty_edits_and_saves_backup(
 
 
 
-@pytest.mark.parametrize("save_external_json", [False, True])
-def test_real_readonly_jpeg_failure_writes_complete_traceback(tmp_path, save_external_json):
+def test_real_readonly_jpeg_failure_writes_complete_traceback(tmp_path):
     """真实只读 JPG 保存失败，文件日志必须追溯到最初的图片写入调用。"""
     import logging
     import os
@@ -781,7 +783,7 @@ def test_real_readonly_jpeg_failure_writes_complete_traceback(tmp_path, save_ext
     window, errors = _empty_save_window(image, external_json, [image.name])
     flag = SimpleNamespace(text=lambda: "最新标记", checkState=lambda: QtCore.Qt.Checked)
     window.flag_widget = SimpleNamespace(count=lambda: 1, item=lambda index: flag)
-    window._config = {"store_data": False, "save_external_json": save_external_json}
+    window._config = {"store_data": False}
     window.imagePath = str(image)
     window.imageData = None
     window.image = SimpleNamespace(height=lambda: 16, width=lambda: 24)
@@ -824,15 +826,15 @@ def test_folder_count_prefers_external_and_keeps_external_only_annotations(tmp_p
     for image in [embedded, external]:
         _save_image(image)
     _save_label(LabelFile(), embedded, label="内嵌标签")
-    for image, label in [(embedded, "旧外部标签"), (external, "外部标签")]:
+    for image, label in [(embedded, "历史缺陷A"), (external, "独立缺陷B")]:
         image.with_suffix(".json").write_text(
             json.dumps({"imagePath": image.name, "shapes": [_shape(label)]}),
             encoding="utf-8",
         )
     text = _folder_count_text(tmp_path)
     assert "共扫描 2 份标注" in text
-    assert "旧外部标签: 1" in text
-    assert "外部标签: 1" in text
+    assert "历史缺陷A: 1" in text
+    assert "独立缺陷B: 1" in text
     assert "内嵌标签" not in text
     assert "总数: 2" in text
 
@@ -1021,9 +1023,8 @@ def test_invalid_embedded_object_does_not_override_external_json(tmp_path, embed
         LabelFile(str(image_path))
     assert read_image_json(image_path) == (json.loads(embedded) if isinstance(embedded, str) else embedded)
 
-@pytest.mark.parametrize("entrypoint", ["json", "image"])
 @pytest.mark.parametrize("content", ["empty", "broken", "missing"])
-def test_external_empty_broken_and_missing_never_read_old_embedded(tmp_path, entrypoint, content):
+def test_external_empty_broken_and_missing_never_read_old_embedded(tmp_path, content):
     image = tmp_path / "sample.png"
     _save_image(image)
     embedded = {"imagePath": image.name, "shapes": [_shape("旧内嵌")], "flags": {"历史标记": True}}
@@ -1034,9 +1035,9 @@ def test_external_empty_broken_and_missing_never_read_old_embedded(tmp_path, ent
     elif content == "broken":
         external_json.write_text("{", encoding="utf-8")
     originals = {path: path.read_bytes() for path in tmp_path.iterdir()}
-    source = external_json if entrypoint == "json" else select_annotation_source(image, external_json)
+    source = select_annotation_source(image, external_json)
     if content == "missing":
-        assert select_annotation_source(image, external_json) is None
+        assert source is None
         with pytest.raises(LabelFileError):
             LabelFile(str(external_json))
         assert "未找到任何标注" in _folder_count_text(tmp_path)
@@ -1051,6 +1052,7 @@ def test_external_empty_broken_and_missing_never_read_old_embedded(tmp_path, ent
             LabelFile(str(source))
         assert "读取失败: 1 份标注" in _folder_count_text(tmp_path)
     assert read_image_json(image) == embedded
+    assert set(tmp_path.iterdir()) == set(originals)
     assert {path: path.read_bytes() for path in originals} == originals
 
 

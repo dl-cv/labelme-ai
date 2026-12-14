@@ -22,7 +22,7 @@ def test_missing_ui_script_exits_without_dialog(tmp_path):
     assert "验收路径必须是文件" in result.stderr
 
 
-def test_ui_script_receives_its_own_arguments(tmp_path):
+def test_ui_script_receives_its_own_arguments(tmp_path, monkeypatch):
     script = tmp_path / "case.py"
     script.write_text(
         "import os, sys\n"
@@ -31,6 +31,7 @@ def test_ui_script_receives_its_own_arguments(tmp_path):
         "print('external_case_passed')\n",
         encoding="utf-8",
     )
+    monkeypatch.delenv("QT_QPA_PLATFORM", raising=False)
     result = run_entry(["--ui-test", str(script), "--", "--case-option", "value"])
 
     assert result.returncode == 0, result.stdout + result.stderr

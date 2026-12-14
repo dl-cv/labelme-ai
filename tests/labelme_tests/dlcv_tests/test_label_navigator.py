@@ -163,12 +163,10 @@ def test_navigator_filters_label_list_rows(qtbot, tmp_path):
             assert window.labelList.isRowHidden(row) == (label != "scratch")
 
         # 选中具体类别时，画布同步只显示该类。
-        states = {
-            item.shape().label: item.checkState() for item in window.labelList
-        }
-        assert states["scratch"] == Qt.Checked
-        assert states["stain"] == Qt.Unchecked
-        assert states["dent"] == Qt.Unchecked
+        for item in window.labelList:
+            assert item.checkState() == (
+                Qt.Checked if item.shape().label == "scratch" else Qt.Unchecked
+            )
 
         # 全部：恢复所有行和勾选。
         navigator.category_combo.setCurrentIndex(0)

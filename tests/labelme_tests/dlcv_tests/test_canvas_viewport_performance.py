@@ -103,20 +103,30 @@ def test_full_image_fit_avoids_unnecessary_bounds_work(viewport_canvas, monkeypa
 def test_empty_canvas_does_not_read_render_settings(viewport_canvas, monkeypatch):
     canvas, _ = viewport_canvas
     canvas.shapes = []
-    monkeypatch.setattr(canvas_module, "STORE", SimpleNamespace(canvas_brush_enabled=True))
+    settings = Mock(wraps=canvas_module.ShapeRenderSettings.from_store)
+    monkeypatch.setattr(canvas_module.ShapeRenderSettings, "from_store", settings)
     _render(canvas)
+    settings.assert_not_called()
 
 
 def test_dim_background_for_focus_dims_image_only(viewport_canvas):
     canvas, settings = viewport_canvas
+    shape = _box(40, 40, label=None)
+    canvas.loadShapes([shape])
     settings.dim_background_for_focus = False
-    normal = _render(canvas).pixelColor(20, 20)
+    normal_image = _render(canvas)
+    normal = normal_image.pixelColor(20, 20)
+    foreground = normal_image.pixelColor(60, 40)
     settings.dim_background_for_focus = True
-    dimmed = _render(canvas).pixelColor(20, 20)
+    dimmed_image = _render(canvas)
+    dimmed = dimmed_image.pixelColor(20, 20)
+    foreground_dimmed = dimmed_image.pixelColor(60, 40)
 
     assert normal.red() == normal.green() == normal.blue() == 255
     assert dimmed.red() == dimmed.green() == dimmed.blue()
     assert dimmed.red() < normal.red()
+    assert foreground.green() > foreground.red()
+    assert foreground_dimmed == foreground
 
 
 @pytest.mark.parametrize("feature", ["label", "arrow", "vertex", "circle", "cross"])

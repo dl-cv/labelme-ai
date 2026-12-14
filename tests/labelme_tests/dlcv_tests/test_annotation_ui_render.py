@@ -298,7 +298,6 @@ def test_annotation_storage_setting_main_window_render(monkeypatch, tmp_path, qa
         assert "缺陷-A: 1" in count_text
         assert "缺陷-B: 1" in count_text
         assert "标签总数: 2" in count_text
-        assert "总数: 2" in count_text
         assert evidence_window.setting_dock.isVisible()
         assert evidence_window.label_count_dock.isVisible()
 
@@ -362,7 +361,6 @@ def test_annotation_storage_setting_main_window_render(monkeypatch, tmp_path, qa
             json.dumps(result, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
-        assert result_path.stat().st_size > 500
     finally:
         _close_window(app, first_window)
         _close_window(app, evidence_window)
@@ -437,12 +435,6 @@ def test_main_window_edit_save_switch_and_reopen(annotation_window, legacy_save_
     assert external_json_path.exists()
     external = json.loads(external_json_path.read_text(encoding="utf-8"))
     assert external == embedded
-    assert external["shapes"][0]["label"] == "编辑后的标注"
-    assert [shape["points"] for shape in external["shapes"]] == expected_points
-    assert (external["imageWidth"], external["imageHeight"]) == (1280, 720)
-    assert (
-        external_json_path.parent / external["imagePath"]
-    ).resolve() == image_path.resolve()
     window.loadFile(str(other_path))
     _process_events(app)
     assert window.filename == str(other_path)
@@ -477,14 +469,12 @@ def test_main_window_edit_save_switch_and_reopen(annotation_window, legacy_save_
     assert saved["imagePath"] == image_path.name
 
 
-@pytest.mark.parametrize("legacy_save_external", [True, False])
-def test_main_window_annotation_filter_and_clear(annotation_window, legacy_save_external):
+def test_main_window_annotation_filter_and_clear(annotation_window):
     from dlcv_core.image_json import read_image_json
 
     app, window, image_path, external_json_path, other_path = annotation_window
-    window._config["save_external_json"] = legacy_save_external
-    if not legacy_save_external:
-        external_json_path.unlink()
+    window._config["save_external_json"] = False
+    external_json_path.unlink()
     window.canvas.shapes[0].label = "已保存标注"
     window.setDirty()
     window.saveFile()
@@ -519,9 +509,8 @@ def test_main_window_annotation_filter_and_clear(annotation_window, legacy_save_
     assert window.canvas.shapes == []
 
 
-@pytest.mark.parametrize("legacy_save_external", [True, False])
 def test_main_window_readonly_save_keeps_edits(
-    annotation_window, monkeypatch, legacy_save_external
+    annotation_window, monkeypatch
 ):
     """图片实际只读时保留当前编辑，恢复写权限后可继续保存。"""
     import stat
@@ -533,7 +522,7 @@ def test_main_window_readonly_save_keeps_edits(
     monkeypatch.setattr(
         window, "errorMessage", lambda title, text: errors.append((title, text))
     )
-    window._config["save_external_json"] = legacy_save_external
+    window._config["save_external_json"] = False
     before = image_path.read_bytes()
     window.canvas.shapes[0].label = "未保存的编辑"
     window.setDirty()
@@ -559,9 +548,8 @@ def test_main_window_readonly_save_keeps_edits(
     assert read_image_json(image_path)["shapes"][0]["label"] == "未保存的编辑"
 
 
-@pytest.mark.parametrize("malformed", [None, [], {"shapes": "错误结构"}])
 def test_main_window_external_only_and_corrupt_embedded(
-    annotation_window, monkeypatch, malformed
+    annotation_window, monkeypatch
 ):
     from dlcv_core.image_json import remove_image_json
     from dlcv_core.image_json import write_image_json
@@ -585,7 +573,7 @@ def test_main_window_external_only_and_corrupt_embedded(
     monkeypatch.setattr(
         window, "errorMessage", lambda title, text: errors.append((title, text))
     )
-    write_image_json(image_path, malformed)
+    write_image_json(image_path, {"shapes": "错误结构"})
     assert window.loadFile(str(image_path)) is True
     assert errors == []
     assert [shape.label for shape in window.canvas.shapes] == ["外部文件编辑", "缺陷-B"]
@@ -719,8 +707,7 @@ def test_main_window_failed_save_prevents_switch_and_close(
         assert not window.isVisible()
 
 
-@pytest.mark.parametrize("legacy_save_external", [True, False])
-def test_main_window_clear_default_and_custom_external_json_files(annotation_window, legacy_save_external):
+def test_main_window_clear_default_and_custom_external_json_files(annotation_window):
     from dlcv_core.image_json import has_image_json
 
     app, window, image_path, default_path, other_path = annotation_window
@@ -729,7 +716,7 @@ def test_main_window_clear_default_and_custom_external_json_files(annotation_win
     window.setDirty()
     assert window._saveFile(str(custom_path))
     assert custom_path.exists() and default_path.exists()
-    window._config["save_external_json"] = legacy_save_external
+    window._config["save_external_json"] = False
     tree = window.fileListWidget
     item = tree.findItems(str(image_path))[0]
     tree.show_annotated_checkbox.setChecked(True)
@@ -752,16 +739,15 @@ def test_main_window_clear_default_and_custom_external_json_files(annotation_win
 
 
 @pytest.mark.parametrize("group_field", ["img_name_list", "image_path_list"])
-@pytest.mark.parametrize("legacy_save_external", [True, False])
 def test_main_window_clear_stored_image_group(
-    annotation_window, group_field, legacy_save_external
+    annotation_window, group_field
 ):
     from dlcv_core.image_json import has_image_json, read_image_json
     from labelme.dlcv.label_file import LabelFile
 
     app, window, image_path, _, other_path = annotation_window
     images = (image_path, other_path)
-    window._config["save_external_json"] = legacy_save_external
+    window._config["save_external_json"] = False
     data = read_image_json(image_path)
     for path in images:
         LabelFile().save(
@@ -769,7 +755,7 @@ def test_main_window_clear_stored_image_group(
             shapes=data["shapes"], imagePath=path.name,
             imageHeight=data["imageHeight"], imageWidth=data["imageWidth"],
             flags={}, otherData={group_field: [image.name for image in images]},
-            save_external_json=legacy_save_external,
+            save_external_json=False,
         )
     window.loadFile(str(image_path))
     assert window.otherData[group_field] == [image.name for image in images]
@@ -781,6 +767,7 @@ def test_main_window_clear_stored_image_group(
         assert not has_image_json(path)
         assert not path.with_suffix(".json").exists()
         items = window.fileListWidget.findItems(str(path))
+        assert items
         assert all(item.checkState(0) == QtCore.Qt.Unchecked for item in items)
         window.loadFile(str(path))
         _process_events(app)

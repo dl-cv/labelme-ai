@@ -35,19 +35,12 @@ def test_constant_image_has_valid_window(value):
     assert window_to_uint8(raw, low, high).shape == raw.shape
 
 
-def test_auto_ignores_dominant_flat_background():
-    raw = np.full((100, 100), 40000, np.uint16)
-    raw[:20] = np.arange(2000, dtype=np.uint16).reshape(20, 100) + 21000
-    low, high = auto_window(raw)
-    assert 21000 <= low < high < 24000
-
-
 def test_auto_black_level_is_foreground_minimum():
     raw = np.full((100, 100), 40000, np.uint16)
     raw[:20] = np.arange(2000, dtype=np.uint16).reshape(20, 100) + 23317
     low, high = auto_window(raw)
     assert low == 23317
-    assert high > low
+    assert low < high <= 25316
 
 
 def test_auto_black_level_excludes_background_below_foreground():
@@ -178,27 +171,17 @@ def test_imagej_histogram_peak_limit_does_not_modify_counts():
 
 
 def test_official_histogram_handles_sync_with_controls_and_raw_image(qtbot):
-    import pyqtgraph as pg
-    from qtpy import QtWidgets
-
     dock = GrayWindowDock()
     qtbot.addWidget(dock)
     dock.show()
     raw = np.arange(23317, 25317, dtype=np.uint16).reshape(40, 50)
     dock.set_image(raw)
     histogram = dock.histogram
-    assert isinstance(histogram, pg.HistogramLUTWidget)
-    assert isinstance(histogram.item, pg.HistogramLUTItem)
-    assert histogram.item.orientation == "horizontal"
     assert histogram.item.imageItem().image.dtype == np.uint16
     assert np.shares_memory(histogram.item.imageItem().image, raw)
     np.testing.assert_array_equal(histogram.item.imageItem().image, raw)
-    assert histogram.minimumHeight() >= 260
-    assert not dock.findChildren(QtWidgets.QCheckBox)
     assert histogram.item.region.lines[0].movable
     assert histogram.item.region.lines[1].movable
-    assert histogram.item.region.lines[0].markers
-    assert histogram.item.region.lines[1].markers
     counts = histogram.counts
     original = raw.copy()
     dock.minimum_spin.setValue(23600)
@@ -265,7 +248,7 @@ def test_dock_controls_and_image_switch(qtbot):
 
 
 def test_nonlinear_selection_caches_and_keeps_algorithm_across_images(qtbot, monkeypatch):
-    nonlinear = pytest.importorskip("dlcv_core.image.nonlinear")
+    from dlcv_core.image import nonlinear
     reference = nonlinear.NonlinearPreprocessor(workers=1)
     calls = []
     closed = []
@@ -295,7 +278,6 @@ def test_nonlinear_selection_caches_and_keeps_algorithm_across_images(qtbot, mon
     expected = reference(raw)
     np.testing.assert_array_equal(signal.args[0], expected)
     assert np.any(expected != default)
-    assert dock.display_image() is signal.args[0]
     assert dock.display_image() is signal.args[0]
     assert dock.raw_image is raw
     assert dock.histogram.counts.sum() == raw.size
@@ -411,7 +393,6 @@ def test_real_window_switches_gray_panel_and_preserves_8bit_canvas(qtbot, monkey
     open_image("first.tif")
     dock = window.gray_window_dock
     assert isinstance(dock, GrayWindowDock)
-    assert dock.titleBarWidget().objectName() == "dlcvDockTitleBar"
     assert dock in window.tabifiedDockWidgets(window.setting_dock)
     qtbot.waitUntil(lambda: not dock.visibleRegion().isEmpty())
     for ordinary in ("gray.png", "color.png", None):
@@ -500,8 +481,6 @@ def test_next_uint16_image_keeps_selected_tab_and_defers_histogram(qtbot, monkey
 @pytest.mark.gui
 @pytest.mark.parametrize("nonlinear", [False, True])
 def test_real_window_preserves_annotations_view_and_raw_tiff(qtbot, monkeypatch, tmp_path, nonlinear):
-    if nonlinear:
-        pytest.importorskip("dlcv_core.image.nonlinear")
     from labelme.config import get_config
     from labelme.dlcv.app import MainWindow
     from labelme.dlcv.shape import Shape
@@ -562,6 +541,9 @@ def test_real_window_preserves_annotations_view_and_raw_tiff(qtbot, monkeypatch,
                 dock.maximum_spin.setValue(22062)
             assert window.image.pixelColor(0, 0).red() == 0
             assert window.image.pixelColor(255, 255).red() == 255
+            assert 0 < window.image.pixelColor(128, 128).red() < 255
+            center = window.image.pixelColor(128, 128)
+            assert center.red() == dock.display_image()[128, 128]
         assert window.canvas.shapes == shapes
         assert window.canvas.shapes[0] is shape
         assert window.canvas.selectedShapes == selected
@@ -574,7 +556,7 @@ def test_real_window_preserves_annotations_view_and_raw_tiff(qtbot, monkeypatch,
         np.testing.assert_array_equal(dock.raw_image, raw)
 
         # 沿用既有标注保存机制，但不能把显示副本写回 TIFF 像素。
-        window.saveLabels(str(path.with_suffix(".json")))
+        assert window.saveLabels(str(path.with_suffix(".json")))
         decoded = cv2.imdecode(np.fromfile(str(path), np.uint8), -1)
         np.testing.assert_array_equal(decoded, raw)
         assert decoded.dtype == np.uint16

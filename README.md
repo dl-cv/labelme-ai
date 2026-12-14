@@ -74,6 +74,20 @@ labelme 设置中支持不显示标签名称，并设置了快捷键C
 
 
 
+## 开发时如何选测试
+
+在已安装项目依赖和 `requirements-dev.txt` 的环境中，从仓库根目录运行。日常先用 `-k` 选中改动相关的用例，提交前按下表选一组。跨层改动直接跑全量即可。
+
+| 改动范围 | 命令 | 验证内容 |
+| --- | --- | --- |
+| 只改界面 | `python tests/run.py frontend` | 画布、控件、设置、主题、文件树、筛选和导航 |
+| 只改数据处理 | `python tests/run.py backend` | 图片和标注读写、复制粘贴、掩码、导出和模型后处理 |
+| 改动前后端、启动流程、共用代码、依赖或准备发布 | `python tests/run.py full` | 全部测试，另含主窗编辑、切图、自动保存、写入失败恢复和独立进程截图 |
+
+例如只改图层顺序用 `python tests/run.py frontend -k canvas_layer_order`，只改标注导出用 `python tests/run.py backend -k export_ai_shapes`。需要同时检查画布和保存结果时用 `python tests/run.py full -k "canvas_autosave or edit_save_switch"`。加 `--collect-only` 可先查看选中的用例，找不到匹配项时返回非零状态。
+
+两组局部测试按文件选择，只加载 pytest-qt 和 pytest-bdd 扩展，新增文件或扩展时请在 `tests/run.py` 中加入对应组。全量按原有配置收集整个 `tests` 目录。测试使用离屏窗口和临时用户配置，局部组超时为 180 秒，全量组为 300 秒。涉及真实窗口显示或安装包的改动，还需执行下方界面验收。
+
 ## 开发与界面验收
 
 - `labelme/__main__.py` 负责正常启动，只将 `--ui-test` 分派到通用入口。
@@ -91,7 +105,7 @@ python -m labelme --ui-test tests/ui/screenshot_cases.py -- --screenshot-output 
 安装后的程序也可通过相同的 `--ui-test` 参数加载源码仓库中的用例。打包产物只包含通用入口，`tests` 不随软件打包；具体用例更新无需重新编译程序。原生窗口验收由隔离桌面采集工具启动，外层加 `--ui-native`，用例参数加 `--screenshot-native`。
 
 ```text
-python -m pytest tests/test_ui_test_entry.py tests/test_offscreen_capture.py tests/labelme_tests/dlcv_tests/test_offscreen_capture.py tests/labelme_tests/dlcv_tests/test_file_tree_refresh.py -q
+python tests/run.py full -k "ui_test_entry or offscreen_capture or file_tree_refresh"
 ```
 
 # 🔗 更多详细操作详见
