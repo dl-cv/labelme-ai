@@ -43,12 +43,22 @@ def test_clearing_selection_with_escape_resets_current_item(widget, qtbot):
     assert widget.currentRow() == -1
 
 
-def test_style_change_before_delete_does_not_fire_on_deleted_widget(qapp):
+def test_style_change_before_delete_does_not_fire_on_deleted_widget(qapp, monkeypatch):
+    refreshes = []
+    monkeypatch.setattr(
+        UniqueLabelQListWidget, "_refresh_item_sizes",
+        lambda self: refreshes.append(self),
+    )
     widget = UniqueLabelQListWidget()
+    destroyed = []
+    widget.destroyed.connect(lambda: destroyed.append(True))
     item = widget.createItemFromLabel("person")
     widget.addItem(item)
     widget.setItemLabel(item, "person", (255, 0, 0))
     qapp.sendEvent(widget, QtCore.QEvent(QtCore.QEvent.StyleChange))
+    assert widget._refresh_timer.isActive()
     widget.deleteLater()
     QtCore.QCoreApplication.sendPostedEvents(widget, QtCore.QEvent.DeferredDelete)
     qapp.processEvents()
+    assert destroyed
+    assert not refreshes

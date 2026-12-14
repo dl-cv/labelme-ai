@@ -23,9 +23,7 @@ def _pts(shape):
     return [(p.x(), p.y()) for p in shape.points]
 
 
-def test_copy_target_is_shapes():
-    assert copy_target_is_shapes([object()]) is True
-    assert copy_target_is_shapes([]) is False
+def test_copy_target_is_shapes_none_input():
     assert copy_target_is_shapes(None) is False
 
 
@@ -97,14 +95,13 @@ def test_clip_point_inside_and_outside(make_shape):
 def test_clip_points_keeps_inside_only(make_shape):
     shape = make_shape("points", [(10, 10), (200, 10), (20, 20)])
     assert clip_shape_to_image(shape, IMG_W, IMG_H) is True
-    assert len(shape.points) == 2
+    assert _pts(shape) == [(10, 10), (20, 20)]
 
 
 def test_clip_rectangle_overhang(make_shape):
-    shape = make_shape("rectangle", [(80, 10), (150, 40)])
+    shape = make_shape("rectangle", [(150, 90), (80, 10)])
     assert clip_shape_to_image(shape, IMG_W, IMG_H) is True
-    assert shape.points[0].x() == pytest.approx(80)
-    assert shape.points[1].x() == pytest.approx(IMG_W)
+    assert _pts(shape) == [(80, 10), (IMG_W, IMG_H)]
 
 
 def test_clip_rectangle_fully_outside(make_shape):
@@ -148,20 +145,21 @@ def test_compute_paste_delta_other_image_no_offset(make_shape):
 
 
 def test_compute_paste_delta_follow_mouse_top_left(make_shape):
-    shape = make_shape("polygon", [(10, 20), (30, 20), (30, 40)])
+    first = make_shape("polygon", [(10, 40), (20, 40), (20, 50)])
+    second = make_shape("polygon", [(30, 15), (40, 15), (40, 25)])
     dx, dy = compute_paste_delta(
-        [shape],
+        [first, second],
         same_image=True,
         follow_mouse=True,
         mouse_xy=(50, 60),
     )
-    assert (dx, dy) == (40.0, 40.0)
+    assert (dx, dy) == (40.0, 45.0)
 
 
 def test_next_same_image_paste_offset_accumulates():
     assert next_same_image_paste_offset(1) == 5.0
     assert next_same_image_paste_offset(2) == 10.0
-    assert next_same_image_paste_offset(3) == 15.0
+    assert next_same_image_paste_offset(3, step=7) == 21.0
 
 
 def test_apply_paste_same_image_second_paste_more_offset(make_shape):
@@ -219,11 +217,7 @@ def test_apply_paste_follow_mouse_then_clip_overflow(make_shape):
         max_y=IMG_H,
     )
     assert len(kept) == 1
-    xs = [p.x() for p in kept[0].points]
-    ys = [p.y() for p in kept[0].points]
-    assert max(xs) <= IMG_W + 1e-6
-    assert max(ys) <= IMG_H + 1e-6
-    assert min(p.x() for p in kept[0].points) == pytest.approx(80)
+    assert set(_pts(kept[0])) == {(80, 60), (100, 60), (100, 80), (80, 80)}
 
 
 def test_clipboard_roundtrip_polygon(real_shape):
@@ -297,10 +291,17 @@ def test_clip_circle_inside_disk(make_shape):
     assert shape.shape_type == "circle"
 
 
-def test_clip_circle_overflow_becomes_polygon(real_shape):
-    shape = real_shape("circle", [(90, 40), (120, 40)])
+@pytest.mark.parametrize("points", [[(90, 40), (120, 40)], [(5, 40), (15, 40)]])
+def test_clip_circle_overflow_becomes_polygon(real_shape, points):
+    from shapely.geometry import Polygon
+
+    shape = real_shape("circle", points)
     assert clip_shape_to_image(shape, IMG_W, IMG_H) is True
     assert shape.shape_type == "polygon"
+    coords = _pts(shape)
+    assert len(coords) >= 3
+    assert all(0 <= x <= IMG_W and 0 <= y <= IMG_H for x, y in coords)
+    assert Polygon(coords).area > 0
 
 
 def test_clip_rotation_overflow_moves_inside_and_keeps_type(make_shape):
@@ -317,6 +318,7 @@ def test_clip_rotation_larger_than_image_becomes_polygon(make_shape):
     shape = make_shape("rotation", [(-10, 10), (120, 10), (120, 40), (-10, 40)])
     assert clip_shape_to_image(shape, IMG_W, IMG_H) is True
     assert shape.shape_type == "polygon"
+    assert set(_pts(shape)) == {(0.0, 10.0), (IMG_W, 10.0), (IMG_W, 40.0), (0.0, 40.0)}
 
 
 def test_clip_invalid_bowtie_closed():
@@ -376,9 +378,11 @@ def test_clip_rectangle_inside_unchanged(make_shape):
 
 def test_clip_mask_inside_unchanged(make_shape):
     pts = [(10, 10), (40, 40)]
-    shape = make_shape("mask", pts, mask=np.ones((30, 30), dtype=np.uint8))
+    mask = np.arange(900, dtype=np.uint16).reshape(30, 30)
+    shape = make_shape("mask", pts, mask=mask.copy())
     assert clip_shape_to_image(shape, IMG_W, IMG_H) is True
     assert _pts(shape) == pts
+    np.testing.assert_array_equal(shape.mask, mask)
 
 
 def test_clip_line_fully_outside(make_shape):

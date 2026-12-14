@@ -23,6 +23,3 @@ def test_package_requires_core_with_image_json(monkeypatch):
     core = [value for value in requirements if value.name == "dlcv-core"]
     assert len(core) == 1
     assert core[0].specifier == SpecifierSet(">=2026.11.29.2a0")
-    assert not core[0].specifier.contains("2026.11.29.1a0")
-    assert core[0].specifier.contains("2026.11.29.2a0")
-    assert core[0].specifier.contains("2026.11.29.2")

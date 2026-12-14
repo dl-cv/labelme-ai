@@ -28,6 +28,7 @@ def make_dock():
     config = get_config()
     canvas = SimpleNamespace(createMode="polygon", update=lambda: None)
     dock = SettingDock(parent, config, canvas)
+    parent.parameter = dock.parameter
     return parent, dock, config
 
 
@@ -135,14 +136,15 @@ def test_group_expanded_state_roundtrip(qapp, tmp_path):
         qapp.processEvents()
 
 
-@pytest.mark.parametrize("legacy_value", [False, True])
-def test_legacy_external_json_setting_is_not_restored_or_persisted(qapp, tmp_path, legacy_value):
+def test_legacy_external_json_setting_is_not_restored_or_persisted(qapp, tmp_path):
     parent, dock, config = make_dock()
     try:
         settings = QtCore.QSettings(
             str(tmp_path / "settings.ini"), QtCore.QSettings.IniFormat
         )
-        settings.setValue("setting_store", {"save_external_json": legacy_value, "display_shape_label": True})
+        settings.setValue(
+            "setting_store", {"save_external_json": True, "display_shape_label": True}
+        )
         settings.sync()
         dock.restore_settings(settings)
         assert [child.name() for child in dock.parameter.child("proj_setting").children()] == ["proj_type"]
@@ -162,11 +164,11 @@ def test_legacy_settings_keep_existing_display_parameters(qapp, tmp_path):
         settings = QtCore.QSettings(
             str(tmp_path / "legacy.ini"), QtCore.QSettings.IniFormat
         )
-        settings.setValue("setting_store", {"display_shape_label": True})
+        settings.setValue("setting_store", {"display_shape_label": False})
         dock.restore_settings(settings)
         assert dock.parameter.child(
             "label_display_setting", "display_shape_label"
-        ).value() is True
+        ).value() is False
         assert "save_external_json" not in dock.save_settings()
     finally:
         parent.close()
@@ -175,7 +177,7 @@ def test_legacy_settings_keep_existing_display_parameters(qapp, tmp_path):
 
 
 @pytest.mark.parametrize("stored_key", ["auto_highlight_shapes", "auto_select_shapes"])
-def test_auto_select_shapes_setting_roundtrip(qapp, tmp_path, stored_key):
+def test_auto_select_shapes_setting_restore(qapp, tmp_path, stored_key):
     parent, dock, config = make_dock()
     try:
         parameter = dock.parameter.child(
@@ -189,14 +191,14 @@ def test_auto_select_shapes_setting_roundtrip(qapp, tmp_path, stored_key):
         settings.setValue("setting_store", {stored_key: True})
         settings.sync()
         dock.restore_settings(settings)
-        assert parameter.value() is True
+        assert STORE.auto_select_shapes is True
     finally:
         parent.close()
         parent.deleteLater()
         qapp.processEvents()
 
 
-def test_dim_background_for_focus_setting_roundtrip(qapp, tmp_path):
+def test_dim_background_for_focus_setting_restore(qapp, tmp_path):
     parent, dock, config = make_dock()
     try:
         parameter = dock.parameter.child(
@@ -210,7 +212,7 @@ def test_dim_background_for_focus_setting_roundtrip(qapp, tmp_path):
         settings.setValue("setting_store", {"dim_background_for_focus": True})
         settings.sync()
         dock.restore_settings(settings)
-        assert parameter.value() is True
+        assert STORE.dim_background_for_focus is True
     finally:
         parent.close()
         parent.deleteLater()

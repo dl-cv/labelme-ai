@@ -39,9 +39,14 @@ def test_read_language_survives_write_failure(tmp_path, monkeypatch):
 
 
 def test_translator_keeps_running_without_language_file(tmp_path, monkeypatch):
-    """语言文件不可写时，翻译函数仍按本次运行语言返回中文文案。"""
+    """语言文件不可写时，新翻译器仍可在中英文之间切换。"""
     _block_parent(tmp_path, monkeypatch)
-    dlcv_translator.dlcv_tr.lang = None
+    translator = dlcv_translator.DlcvTranslator()
 
-    assert dlcv_translator.dlcv_tr("使用文档") == "使用文档"
-    assert dlcv_translator.dlcv_tr.lang == "zh_CN"
+    assert translator("使用文档") == "使用文档"
+    assert translator.lang == "zh_CN"
+    translator.set_lang("en")
+    assert translator("使用文档") == "Documentation"
+    translator.set_lang("zh-Hans")
+    assert translator("使用文档") == "使用文档"
+    assert translator.lang == "zh_CN"

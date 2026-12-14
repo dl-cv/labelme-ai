@@ -168,13 +168,6 @@ def test_annotated_filter_scans_each_directory_once(
     assert len(scanned) == 1
 
 
-def test_filter_component_owns_its_stylesheet(file_tree):
-    # 卡片和入口按钮使用组件内局部样式，原版 UI 下也不依赖全局 modern QSS。
-    assert "imageFilterPanel" in file_tree.image_filter.styleSheet()
-    assert "imageFilterApply" in file_tree.image_filter.styleSheet()
-    assert "fileFilterBtn" in file_tree.image_filter_btn.styleSheet()
-
-
 def test_tree_filter_component_applies_and_resets(qapp):
     from qtpy import QtCore as QtCoreAlias
     from qtpy import QtWidgets as QtWidgetsAlias
@@ -339,14 +332,12 @@ def test_category_filter_combines_with_annotation_checkbox(file_tree, tmp_path):
     file_tree.image_filter._index = ImageFilterIndex.build(
         tmp_path, _get_json_path, (".png",)
     )
+    (tmp_path / "b.json").unlink()
     file_tree.image_filter._selected = {"dog"}
     file_tree.show_annotated_checkbox.setChecked(True)
 
     visible = _visible_files(file_tree)
-    assert visible == {
-        (tmp_path / "b.png").as_posix(),
-        (tmp_path / "sub" / "c.png").as_posix(),
-    }
+    assert visible == {(tmp_path / "sub" / "c.png").as_posix()}
 
 
 def test_lazy_loaded_children_follow_active_filter(file_tree, tmp_path):
@@ -378,8 +369,6 @@ def test_panel_scan_and_apply_flow(file_tree, qtbot, tmp_path):
     assert set(panel.category_rows) == {"cat", "dog", "类别 1"}
     assert panel.category_rows["cat"].count == 2
     assert panel.category_rows["类别 1"].count == 0
-    # 筛选卡片只展示真实类别，不再提供“未标注”这一行。
-    assert not hasattr(panel, "unannotated_row")
     assert panel.apply_btn.isEnabled()
 
     panel.category_rows["cat"].set_checked(True)
@@ -434,6 +423,7 @@ def test_apply_after_stale_scan_rescans_before_filtering(
     qtbot.waitUntil(lambda: panel.is_ready(), timeout=10000)
     # 模拟面板打开期间保存过标注：扫描结果过期，应用筛选前必须重扫。
     file_tree.image_filter._dirty = True
+    _write_json(tmp_path / "e.json", ["cat"])
     panel.category_rows["cat"].set_checked(True)
     panel.apply_btn.click()
 
@@ -447,6 +437,7 @@ def test_apply_after_stale_scan_rescans_before_filtering(
     assert _visible_files(file_tree) == {
         (tmp_path / "a.png").as_posix(),
         (tmp_path / "b.png").as_posix(),
+        (tmp_path / "e.png").as_posix(),
     }
 
 

@@ -68,8 +68,9 @@ def test_store_remembers_and_restores_per_directory(tmp_path):
 
     # 文件被删除后不再返回失效路径。
     first_images[1].unlink()
-    restored.forget(first_dir)
     assert restored.get(first_dir) is None
+    restored.forget(second_dir)
+    assert restored.get(second_dir) is None
 
 
 def test_store_limits_directory_count(tmp_path):

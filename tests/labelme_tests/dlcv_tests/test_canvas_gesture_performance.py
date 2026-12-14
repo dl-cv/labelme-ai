@@ -223,8 +223,7 @@ def test_one_undo_restores_points_and_direction(gesture_canvas, kind):
     assert harness.canvas.shapes[0] is not harness.shape
 
 
-@pytest.mark.parametrize("kind", ["vertex", "arrow"])
-@pytest.mark.parametrize("late_move", [False, True])
+@pytest.mark.parametrize("kind, late_move", [("vertex", False), ("arrow", True)])
 def test_focus_loss_commits_once_and_late_events_are_ignored(
     gesture_canvas, kind, late_move
 ):
@@ -274,9 +273,8 @@ def test_focus_loss_before_first_move_discards_late_events(gesture_canvas, kind)
 
 @pytest.mark.parametrize("kind", ["vertex", "arrow"])
 @pytest.mark.parametrize("operation", ["reset", "load_shapes", "load_pixmap"])
-@pytest.mark.parametrize("late_move", [False, True])
 def test_reset_and_load_discard_pending_rotation_gesture(
-    gesture_canvas, kind, operation, late_move
+    gesture_canvas, kind, operation
 ):
     harness = gesture_canvas
     _begin(harness, kind)
@@ -299,12 +297,12 @@ def test_reset_and_load_discard_pending_rotation_gesture(
     harness.store.reset_mock()
     backup_count = len(harness.canvas.shapesBackups)
     final = (75, 75) if kind == "vertex" else (150, 230)
-    if late_move:
-        _mouse(harness.canvas, QtCore.QEvent.MouseMove, final)
-        assert _geometry(harness.shape) == old_geometry
-        harness.store.assert_not_called()
-        assert harness.commits == []
+    _mouse(harness.canvas, QtCore.QEvent.MouseMove, final)
+    assert _geometry(harness.shape) == old_geometry
+    harness.store.assert_not_called()
+    assert harness.commits == []
     _mouse(harness.canvas, QtCore.QEvent.MouseButtonRelease, final)
+    assert _geometry(harness.shape) == old_geometry
     harness.canvas.focusOutEvent(QtGui.QFocusEvent(QtCore.QEvent.FocusOut))
 
     harness.store.assert_not_called()

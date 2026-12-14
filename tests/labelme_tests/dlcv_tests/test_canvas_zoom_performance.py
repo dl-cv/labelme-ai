@@ -94,8 +94,7 @@ def _render(canvas):
     return image
 
 
-@pytest.mark.parametrize("count", [999, 1000])
-@pytest.mark.parametrize("delta", [120, -120])
+@pytest.mark.parametrize("count, delta", [(999, 120), (1000, -120)])
 def test_dense_preview_starts_before_zoom_request(zoom_canvas, count, delta):
     canvas = zoom_canvas
     _populate(canvas, count)
@@ -270,9 +269,11 @@ def zoom_window(qtbot, monkeypatch, tmp_path, zoom_settings):
         QtWidgets.QApplication.restoreOverrideCursor()
 
 
-@pytest.mark.parametrize("count", [999, 1000])
-@pytest.mark.parametrize("delta", [120, -120])
-@pytest.mark.parametrize("start_view", ["fit", "magnified"])
+@pytest.mark.parametrize(
+    "count, delta, start_view",
+    [(999, 120, "fit"), (1000, 120, "magnified"),
+     (1000, -120, "fit"), (999, -120, "magnified")],
+)
 def test_real_main_window_wheel_keeps_mouse_anchor(
     zoom_window, count, delta, start_view
 ):

@@ -1,11 +1,13 @@
+from types import SimpleNamespace
+
 from pytest_bdd import given
 from pytest_bdd import parsers
 from pytest_bdd import scenarios
 from pytest_bdd import then
 from pytest_bdd import when
 
+from labelme.dlcv.controller.copy_paste import CopyPasteMixin
 from labelme.dlcv.utils.clip_paste import apply_paste_transform
-from labelme.dlcv.utils.clip_paste import copy_target_is_shapes
 
 from .conftest import DummyShape
 
@@ -27,17 +29,23 @@ def no_selected_shapes():
 
 @when("用户按下 Ctrl+C")
 def press_ctrl_c(copy_ctx):
-    copy_ctx["copy_shapes"] = copy_target_is_shapes(copy_ctx["selected"])
+    calls = []
+    canvas = SimpleNamespace(selectedShapes=copy_ctx["selected"])
+    controller = SimpleNamespace(canvas=canvas)
+    controller._copy_selected_shapes_to_clipboard = lambda: calls.append("shapes")
+    controller.copy_image_to_clipboard = lambda: calls.append("image")
+    CopyPasteMixin.copySelectedShape(controller)
+    copy_ctx["copy_target"] = calls
 
 
 @then("复制目标是多边形")
 def copy_is_polygon(copy_ctx):
-    assert copy_ctx["copy_shapes"] is True
+    assert copy_ctx["copy_target"] == ["shapes"]
 
 
 @then("复制目标是图片")
 def copy_is_image(copy_ctx):
-    assert copy_ctx["copy_shapes"] is False
+    assert copy_ctx["copy_target"] == ["image"]
 
 
 @given("剪贴板中有来自当前图像的多边形", target_fixture="paste_ctx")
@@ -150,6 +158,7 @@ def offset_5(paste_ctx):
 
 @then("多边形仍在图像内")
 def still_inside(paste_ctx):
+    assert paste_ctx["kept"]
     for shape in paste_ctx["kept"]:
         for p in shape.points:
             assert 0 <= p.x() <= IMG_W
@@ -164,12 +173,10 @@ def original_coords(paste_ctx):
 
 @then("多边形被裁切到图像边界内")
 def clipped_inside(paste_ctx):
-    assert paste_ctx["kept"]
-    for shape in paste_ctx["kept"]:
-        for p in shape.points:
-            assert 0 <= p.x() <= IMG_W + 1e-6
-            assert 0 <= p.y() <= IMG_H + 1e-6
-        assert max(p.x() for p in shape.points) <= IMG_W + 1e-6
+    assert len(paste_ctx["kept"]) == 1
+    points = [(p.x(), p.y()) for p in paste_ctx["kept"][0].points]
+    assert len(points) == 4
+    assert set(points) == {(90.0, 10.0), (100.0, 10.0), (100.0, 40.0), (90.0, 40.0)}
 
 
 @then("没有形状被粘贴")

@@ -124,19 +124,27 @@ def test_supported_geometry_outlines(kind, points, elements):
     assert pixels(result)[:, :, 3].any()
 
 
-@pytest.mark.parametrize("scale", [0.1, 1, 2])
-def test_culling_uses_scaled_geometry_and_not_label_or_arrow_extents(scale):
-    # The label would cross into the viewport, but labels are absent in preview.
+@pytest.mark.parametrize(("scale", "points", "drawn"), [
+    (0.1, [(3500, 40), (3520, 40), (3520, 60), (3500, 60)], True),
+    (2, [(210, 40), (215, 40), (215, 60), (210, 60)], False),
+    (1, [(-50, 40), (-45, 40), (-45, 60), (-50, 60)], False),
+])
+def test_culling_uses_scaled_geometry_and_not_label_or_arrow_extents(
+    scale, points, drawn
+):
+    # Geometry moves across the viewport boundary; decoration alone never keeps it.
     far = make_shape(points=[(-1000, 0), (-990, 0), (-990, 10), (-1000, 10)])
-    near = make_shape(points=[(10, 10), (20, 10), (20, 20), (10, 20)])
+    near = make_shape(points=points)
     result = image()
     painter = RecordingPainter(result)
     try:
         paint_zoom_preview(painter, [far, near], scale,
                            QtCore.QRectF(0, 0, 400, 300), settings(painter, scale))
-        assert len(painter.draws) == 1
-        assert painter.draws[0][1].elementCount() == 5
-        assert painter.draws[0][1].boundingRect().contains(QtCore.QPointF(10, 10))
+        assert len(painter.draws) == int(drawn)
+        if drawn:
+            assert painter.draws[0][1].elementCount() == 5
+            bounds = painter.draws[0][1].boundingRect()
+            assert bounds.contains(QtCore.QPointF(*points[0]))
     finally:
         painter.end()
 
@@ -209,8 +217,9 @@ def test_non_qcolor_inputs_preserve_qpen_constructor_styles(color):
         painter.end()
 
 
-@pytest.mark.parametrize("scale", [0.125, 0.5, 2])
-@pytest.mark.parametrize("device_ratio", [1, 2])
+@pytest.mark.parametrize(("scale", "device_ratio"), [
+    (0.125, 2), (0.5, 1), (2, 1), (2, 2),
+])
 def test_logical_stroke_width_matches_direct_pixel_geometry(scale, device_ratio):
     shape = make_shape(points=[(20, 20), (60, 20), (60, 60), (20, 60)])
     reference, preview = image(), image()

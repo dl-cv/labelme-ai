@@ -23,35 +23,27 @@ def test_default_theme_is_modern(theme_manager):
     manager, settings = theme_manager
 
     assert settings.value("ui/theme") is None
-    assert manager.get_saved_theme() == manager.THEME_MODERN
+    assert manager.get_saved_theme() == "modern"
 
     manager.set_theme = mock.Mock()
     manager.apply_from_settings()
     manager.set_theme.assert_called_once_with(
-        manager.THEME_MODERN, persist=False, notify=False
+        "modern", persist=False, notify=False
     )
 
 
-def test_saved_native_theme_is_preserved(theme_manager):
+def test_theme_menu_uses_native_name(theme_manager, monkeypatch):
     manager, settings = theme_manager
-    settings.setValue("ui/theme", manager.THEME_CLASSIC)
-
-    assert manager.get_saved_theme() == manager.THEME_CLASSIC
-
-
-def test_theme_menu_uses_native_name(theme_manager):
-    manager, _ = theme_manager
+    settings.setValue("ui/theme", "classic")
+    assert manager.get_saved_theme() == "classic"
     menu = QtWidgets.QMenu()
-    old_lang = dlcv_tr.get_lang()
-    dlcv_tr.set_lang("zh_CN")
-    try:
-        theme_menu = manager.install_to_setting_menu(menu)
-        assert [action.text() for action in theme_menu.actions()] == [
-            "新版UI（现代）",
-            "原版UI（原生）",
-        ]
-    finally:
-        dlcv_tr.set_lang(old_lang)
+    monkeypatch.setattr(dlcv_tr, "lang", "zh_CN")
+    theme_menu = manager.install_to_setting_menu(menu)
+    actions = theme_menu.actions()
+    assert [action.text() for action in actions] == ["新版UI（现代）", "原版UI（原生）"]
+    assert [(action.data(), action.isChecked()) for action in actions] == [
+        ("modern", False), ("classic", True),
+    ]
 
 
 def test_modern_titles_are_created_before_window_is_shown(theme_manager):
@@ -83,6 +75,15 @@ def test_modern_theme_skips_redundant_set_style(qapp, qtbot, tmp_path, monkeypat
             str(tmp_path / "theme.ini"), QtCore.QSettings.IniFormat
         )
         UiThemeManager(window1, settings).set_theme("modern", persist=False, notify=False)
+        style = qapp.style()
+        assert (
+            style.objectName().lower() == "fusion"
+            or (
+                style.metaObject().className() == "QStyleSheetStyle"
+                and qapp._dlcv_theme_style == "fusion"
+            )
+        )
+        assert qapp.styleSheet()
 
         calls = []
         monkeypatch.setattr(qapp, "setStyle", lambda style: calls.append(("style", style)))
