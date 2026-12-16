@@ -22,6 +22,7 @@ def test_write_language_survives_unwritable_directory(tmp_path, monkeypatch):
     _block_parent(tmp_path, monkeypatch)
 
     assert dlcv_translator._write_language("en") == "en"
+    assert dlcv_translator._write_language("zh-Hant") == "zh-Hant"
     assert dlcv_translator._write_language("zh-Hans") == "zh-Hans"
 
 
@@ -39,12 +40,15 @@ def test_read_language_survives_write_failure(tmp_path, monkeypatch):
 
 
 def test_translator_keeps_running_without_language_file(tmp_path, monkeypatch):
-    """语言文件不可写时，新翻译器仍可在中英文之间切换。"""
+    """语言文件不可写时，新翻译器仍可在简体、繁体与英文之间切换。"""
     _block_parent(tmp_path, monkeypatch)
     translator = dlcv_translator.DlcvTranslator()
 
     assert translator("使用文档") == "使用文档"
     assert translator.lang == "zh-Hans"
+    translator.set_lang("zh-Hant")
+    assert translator("使用文档") == "使用文件"
+    assert translator.lang == "zh-Hant"
     translator.set_lang("en")
     assert translator("使用文档") == "Documentation"
     translator.set_lang("zh-Hans")
