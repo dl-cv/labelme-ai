@@ -3,7 +3,28 @@ from pathlib import Path
 
 
 SIMPLIFIED_CHINESE_TAG = "zh-Hans"
+TRADITIONAL_CHINESE_TAG = "zh-Hant"
 ENGLISH_TAG = "en"
+JAPANESE_TAG = "ja"
+
+_TRADITIONAL_CHINESE_TAGS = {"zh-hant", "zh-tw", "zh-hk", "zh-mo"}
+_SIMPLIFIED_CHINESE_TAGS = {"zh", "zh-cn", "zh-sg", "zh-hans"}
+
+
+def _canonicalize_language(language):
+    """将常见语言编码别名归一为 BCP 47 标准标签（繁体优先于简体）。"""
+    cleaned = str(language or "").strip().lower().replace("_", "-")
+    if not cleaned:
+        return None
+    if cleaned in _TRADITIONAL_CHINESE_TAGS or cleaned.startswith("zh-hant-"):
+        return TRADITIONAL_CHINESE_TAG
+    if cleaned in _SIMPLIFIED_CHINESE_TAGS or cleaned.startswith("zh-hans-"):
+        return SIMPLIFIED_CHINESE_TAG
+    if cleaned == JAPANESE_TAG or cleaned.startswith("ja-"):
+        return JAPANESE_TAG
+    if cleaned == ENGLISH_TAG or cleaned.startswith("en-"):
+        return ENGLISH_TAG
+    return None
 
 
 def _language_file_path():
@@ -19,7 +40,7 @@ def _write_language(language):
     语言文件不可写（目录被占用、只读或被拦截）时只跳过写入，不中断调用方：
     界面以本次运行内存中的语言继续，由用户再次切换语言来重试写入。
     """
-    value = ENGLISH_TAG if str(language).strip().lower() == ENGLISH_TAG else SIMPLIFIED_CHINESE_TAG
+    value = _canonicalize_language(language) or SIMPLIFIED_CHINESE_TAG
     path = _language_file_path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -33,15 +54,11 @@ def _read_language():
     path = _language_file_path()
     try:
         saved = path.read_text(encoding="utf-8").strip()
-        lowered = saved.lower()
-        if lowered == ENGLISH_TAG:
-            if saved != ENGLISH_TAG:
-                _write_language(ENGLISH_TAG)
-            return ENGLISH_TAG
-        if lowered == SIMPLIFIED_CHINESE_TAG.lower():
-            if saved != SIMPLIFIED_CHINESE_TAG:
-                _write_language(SIMPLIFIED_CHINESE_TAG)
-            return SIMPLIFIED_CHINESE_TAG
+        canonical = _canonicalize_language(saved)
+        if canonical is not None:
+            if saved != canonical:
+                _write_language(canonical)
+            return canonical
     except (OSError, UnicodeError):
         pass
     return _write_language(SIMPLIFIED_CHINESE_TAG)
@@ -68,10 +85,10 @@ class DlcvTranslator:
         return tr_map.get(self.lang, {}).get(text, text)
 
     def set_lang(self, lang):
-        self.lang = "en_US" if str(lang).lower().startswith("en") else "zh_CN"
+        self.lang = ENGLISH_TAG if _canonicalize_language(lang) == ENGLISH_TAG else SIMPLIFIED_CHINESE_TAG
 
     def save_lang(self, lang):
-        tag = ENGLISH_TAG if str(lang).lower().startswith("en") else SIMPLIFIED_CHINESE_TAG
+        tag = ENGLISH_TAG if _canonicalize_language(lang) == ENGLISH_TAG else SIMPLIFIED_CHINESE_TAG
         _write_language(tag)
 
     def get_lang(self):
@@ -81,16 +98,16 @@ class DlcvTranslator:
         """从 DLCV 公共语言文件初始化界面语言。"""
         from labelme.dlcv.store import STORE
 
-        self.lang = "en_US" if _read_language() == "en" else "zh_CN"
+        self.lang = ENGLISH_TAG if _read_language() == ENGLISH_TAG else SIMPLIFIED_CHINESE_TAG
 
         # 加载翻译数据
-        if STORE.q_translator and self.lang == "zh_CN":
+        if STORE.q_translator and self.lang == SIMPLIFIED_CHINESE_TAG:
             from labelme.translate.zh_CN import translate_data
             STORE.q_translator.loadFromData(translate_data)
 
 
 tr_map = {
-    'en_US': {
+    'en': {
         # ======菜单栏======
         'ai processing...':
         'ai processing...',
@@ -650,7 +667,7 @@ tr_map = {
         '回到当前文件夹的第一张图片':
         'Go back to the first image in the current folder.',
     },
-    'zh_CN': {
+    'zh-Hans': {
         'ai processing...': 'ai分析中...',
         'ai process done': 'ai分析完成',
         'setting dock': '设置面板',

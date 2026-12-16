@@ -323,7 +323,7 @@ def render_screenshots(filename, output_dir, clear_group=False, *, readonly_save
             for _ in range(5):
                 app.processEvents()
             if (
-                dlcv_tr.get_lang() != "zh_CN"
+                dlcv_tr.get_lang() != "zh-Hans"
                 or translator.isEmpty()
                 or win.file_dock.windowTitle() != "文件列表"
             ):

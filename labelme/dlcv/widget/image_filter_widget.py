@@ -211,10 +211,10 @@ class ImageFilterWidget(ImageFilterPanel):
                     )
                 )
             try:
-                lang = dlcv_tr.get_lang() or "zh_CN"
+                lang = dlcv_tr.get_lang() or "zh-Hans"
             except Exception:
-                lang = "zh_CN"
-            separator = "，" if lang == "zh_CN" else ", "
+                lang = "zh-Hans"
+            separator = "，" if str(lang).startswith("zh") else ", "
             self._toggle_button.setToolTip(
                 dlcv_tr("图像筛选：{summary}").format(
                     summary=separator.join(parts)
@@ -227,10 +227,10 @@ class ImageFilterWidget(ImageFilterPanel):
     def _join_labels(labels) -> str:
         """按当前界面语言拼接类别名（中文用顿号，英文用逗号）。"""
         try:
-            lang = dlcv_tr.get_lang() or "zh_CN"
+            lang = dlcv_tr.get_lang() or "zh-Hans"
         except Exception:
-            lang = "zh_CN"
-        separator = "、" if lang == "zh_CN" else ", "
+            lang = "zh-Hans"
+        separator = "、" if str(lang).startswith("zh") else ", "
         return separator.join(sorted(labels))
 
     # ---------- 扫描 ----------

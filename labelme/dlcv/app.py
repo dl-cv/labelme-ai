@@ -696,10 +696,10 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
             "简体中文 (Simplified Chinese)", self
         )
         self.actions.lang_zh.setCheckable(True)
-        self.actions.lang_zh.setData("zh_CN")
+        self.actions.lang_zh.setData("zh-Hans")
         self.actions.lang_en = QtWidgets.QAction("English", self)
         self.actions.lang_en.setCheckable(True)
-        self.actions.lang_en.setData("en_US")
+        self.actions.lang_en.setData("en")
 
         lang_group.addAction(self.actions.lang_zh)
         lang_group.addAction(self.actions.lang_en)
@@ -707,7 +707,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         self.menus.setting_lang.addAction(self.actions.lang_en)
 
         current_lang = dlcv_tr.get_lang()
-        if current_lang == "en_US":
+        if current_lang == "en":
             self.actions.lang_en.setChecked(True)
         else:
             self.actions.lang_zh.setChecked(True)
@@ -821,7 +821,7 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
         )
 
     def _on_change_language(self, lang_code: str):
-        lang_code = lang_code or "zh_CN"
+        lang_code = lang_code or "zh-Hans"
         dlcv_tr.save_lang(lang_code)
 
         # 通知用户（当前界面语言尚未切换，用当前语言提示一次即可）

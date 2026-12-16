@@ -34,10 +34,10 @@ def test_keep_cross_category_overlap_setting_and_translation(qapp):
             "category_filter_list"
         )
 
-        assert tr_map["en_US"]["不同类别的重叠框都保留"] == (
+        assert tr_map["en"]["不同类别的重叠框都保留"] == (
             "Keep overlapping boxes of different classes")
         assert "Off: only the highest-scoring box is kept." in tr_map[
-            "en_US"]["不同类别的重叠框都保留提示"]
+            "en"]["不同类别的重叠框都保留提示"]
     finally:
         parent.close()
         parent.deleteLater()
