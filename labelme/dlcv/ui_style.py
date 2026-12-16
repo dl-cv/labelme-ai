@@ -91,9 +91,8 @@ QToolBar#ToolsToolBar QToolButton {{
     background: #FFFFFF;
     border: 1px solid #D6DAE3;
     border-radius: 6px;
-    /* 1) 减少高度/内边距 2) 缩小图标与文字区域的留白 */
-    /* 右侧再收紧一点，避免“文字右侧空一截”的观感 */
-    padding: 4px -15px 4px 6px;
+    /* 1) 减少高度/内边距 2) 保留右侧内边距，避免按钮文字贴边或被裁切 */
+    padding: 4px 10px 4px 8px;
     color: #111827;
     min-height: 35px;
     margin: 0px;

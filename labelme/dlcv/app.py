@@ -684,13 +684,13 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
     # 新增设置菜单
     def _init_setting_menu(self):
         # 在菜单栏添加设置菜单选项
-        self.menus.setting = self.menu(dlcv_tr("系统设置"))
+        self.menus.setting = self.menu(dlcv_tr("系统设置(Setting)"))
 
         # region
         # 语言子菜单
         from labelme.dlcv.dlcv_translator import UI_LANGUAGE_SPECS
 
-        self.menus.setting_lang = self.menus.setting.addMenu(dlcv_tr("语言"))
+        self.menus.setting_lang = self.menus.setting.addMenu(dlcv_tr("语言(Language)"))
         lang_group = QtWidgets.QActionGroup(self)
         lang_group.setExclusive(True)
 

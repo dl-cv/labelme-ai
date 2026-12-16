@@ -186,6 +186,8 @@ tr_map = {
         'View Attributes',
         '系统设置':
         'System Settings',
+        '系统设置(Setting)':
+        'System Settings',
         '语言(Language)':
         'Language',
         '语言':
@@ -765,7 +767,9 @@ tr_map = {
 
         # 系统设置
         'System Setting': '系统设置',
+        '系统设置(Setting)': '系统设置(Setting)',
         'Language': '语言',
+        '语言(Language)': '语言(Language)',
         'Font Size': '字体大小',
         
         # 界面风格
@@ -835,8 +839,9 @@ tr_map = {
         '开始使用画笔绘制': '開始使用畫筆繪製',
         '查看属性': '檢視屬性',
         '系统设置': '系統設定',
+        '系统设置(Setting)': '系統設定(Setting)',
         'System Setting': '系統設定',
-        '语言(Language)': '語言 (Language)',
+        '语言(Language)': '語言(Language)',
         '语言': '語言',
         'Language': '語言',
         '简体中文': '簡體中文',

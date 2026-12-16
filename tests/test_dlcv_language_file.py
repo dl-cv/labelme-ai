@@ -140,7 +140,9 @@ def test_setting_menu_language_options_include_zh_hant(qtbot, tmp_path, monkeypa
         assert win.actions.lang_zh_hant.isChecked()
         assert not win.actions.lang_zh.isChecked()
         assert not win.actions.lang_en.isChecked()
-        assert win.menus.setting.title() == "系統設定"
+        assert win.menus.setting.title() == "系統設定(Setting)"
+        assert win.menus.setting_lang.title() == "語言(Language)"
+        assert win.setting_dock.minimumWidth() >= 265
         assert win.menus.file.title() == "檔案(&F)"
     finally:
         app.removeTranslator(q_translator)
