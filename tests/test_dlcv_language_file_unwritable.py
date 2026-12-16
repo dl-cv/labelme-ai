@@ -44,9 +44,9 @@ def test_translator_keeps_running_without_language_file(tmp_path, monkeypatch):
     translator = dlcv_translator.DlcvTranslator()
 
     assert translator("使用文档") == "使用文档"
-    assert translator.lang == "zh_CN"
+    assert translator.lang == "zh-Hans"
     translator.set_lang("en")
     assert translator("使用文档") == "Documentation"
     translator.set_lang("zh-Hans")
     assert translator("使用文档") == "使用文档"
-    assert translator.lang == "zh_CN"
+    assert translator.lang == "zh-Hans"

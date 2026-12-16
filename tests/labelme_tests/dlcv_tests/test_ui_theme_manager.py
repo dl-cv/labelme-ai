@@ -37,7 +37,7 @@ def test_theme_menu_uses_native_name(theme_manager, monkeypatch):
     settings.setValue("ui/theme", "classic")
     assert manager.get_saved_theme() == "classic"
     menu = QtWidgets.QMenu()
-    monkeypatch.setattr(dlcv_tr, "lang", "zh_CN")
+    monkeypatch.setattr(dlcv_tr, "lang", "zh-Hans")
     theme_menu = manager.install_to_setting_menu(menu)
     actions = theme_menu.actions()
     assert [action.text() for action in actions] == ["新版UI（现代）", "原版UI（原生）"]

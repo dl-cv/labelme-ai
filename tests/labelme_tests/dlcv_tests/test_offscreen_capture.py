@@ -37,7 +37,7 @@ def test_offscreen_capture_uses_real_annotation(tmp_path):
         timeout=90,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "当前语言设置为: zh_CN" in result.stdout
+    assert "当前语言设置为: zh-Hans" in result.stdout
     assert (sample.stat().st_size, sample.stat().st_mtime_ns) == original
     assert (
         annotation.stat().st_size, annotation.stat().st_mtime_ns

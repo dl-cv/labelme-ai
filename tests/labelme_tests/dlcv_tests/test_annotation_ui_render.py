@@ -243,14 +243,14 @@ def test_annotation_storage_setting_main_window_render(monkeypatch, tmp_path, qa
         from labelme.dlcv.app import MainWindow
         from labelme.dlcv.label_file import LabelFile
 
-        dlcv_tr.set_lang("zh_CN")
+        dlcv_tr.set_lang("zh-Hans")
         default_config = get_config()
         assert "save_external_json" not in default_config
 
         settings = QtCore.QSettings("labelme", "labelme")
         settings.clear()
         settings.setValue("ui/theme", "modern")
-        settings.setValue("ui/language", "zh_CN")
+        settings.setValue("ui/language", "zh-Hans")
         settings.setValue("setting_store", {"save_external_json": False})
         settings.sync()
         assert settings.status() == QtCore.QSettings.NoError
@@ -382,7 +382,7 @@ def annotation_window(monkeypatch, tmp_path, qapp):
 
         settings = QtCore.QSettings("labelme", "labelme")
         settings.clear()
-        settings.setValue("ui/language", "zh_CN")
+        settings.setValue("ui/language", "zh-Hans")
         settings.sync()
         image_dir = tmp_path / "images"
         image_dir.mkdir()
