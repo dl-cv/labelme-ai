@@ -338,7 +338,7 @@ def test_mask_image_data_and_extra_shape_fields_round_trip(tmp_path):
 
 
 def test_failed_single_image_save_keeps_image_and_updates_external_backup(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, caplog
 ):
     from labelme.dlcv import label_file as module
 
@@ -360,22 +360,26 @@ def test_failed_single_image_save_keeps_image_and_updates_external_backup(
         raise OSError("模拟写入失败")
 
     monkeypatch.setattr(module, "write_image_json", fail_write)
-    with pytest.raises(LabelFileError, match="模拟写入失败"):
-        _save_label(
-            LabelFile(),
-            image_path,
-            filename=external_json_path,
-            label="新标注",
-        )
+    label_file = LabelFile()
+    _save_label(
+        label_file,
+        image_path,
+        filename=external_json_path,
+        label="新标注",
+    )
 
+    assert label_file.filename == str(external_json_path)
+    assert label_file.json_annotation_path == str(external_json_path)
     assert image_path.read_bytes() == original_image
     assert json.loads(external_json_path.read_text(encoding="utf-8"))["shapes"][0]["label"] == "新标注"
     assert read_image_json(image_path)["shapes"][0]["label"] == "旧标注"
+    assert "图片内嵌标注写入失败" in caplog.text
+    assert "模拟写入失败" in caplog.text
     assert not [p for p in tmp_path.iterdir() if p.suffix in {".candidate", ".backup"}]
 
 
 def test_failed_multi_image_save_keeps_successful_images_and_external_backup(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, caplog
 ):
     from labelme.dlcv import label_file as module
 
@@ -404,19 +408,19 @@ def test_failed_multi_image_save_keeps_successful_images_and_external_backup(
         return original_write(image_path, *args, **kwargs)
 
     monkeypatch.setattr(module, "write_image_json", fail_second_image_write)
-    with pytest.raises(LabelFileError, match="模拟第二张图片写入失败"):
-        _save_label(
-            LabelFile(),
-            first,
-            filename=external_json_path,
-            label="新标注",
-            other_data=other_data,
-        )
+    _save_label(
+        LabelFile(),
+        first,
+        filename=external_json_path,
+        label="新标注",
+        other_data=other_data,
+    )
 
     assert second.read_bytes() == original_images[second]
     assert json.loads(external_json_path.read_text(encoding="utf-8"))["shapes"][0]["label"] == "新标注"
     assert read_image_json(first)["shapes"][0]["label"] == "新标注"
     assert read_image_json(second)["shapes"][0]["label"] == "旧标注"
+    assert "模拟第二张图片写入失败" in caplog.text
     assert not [p for p in tmp_path.iterdir() if p.suffix in {".candidate", ".backup"}]
 
 
@@ -663,39 +667,42 @@ def test_save_always_updates_embedded_and_external_json(
 
 
 def test_failed_embedding_writes_external_json_for_legacy_false_setting(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, caplog
 ):
     from labelme.dlcv import label_file as module
 
     image = tmp_path / "sample.png"
+    external_json = image.with_suffix(".json")
     _save_image(image)
     def fail_write(*args, **kwargs):
         raise OSError("图片不可写")
     monkeypatch.setattr(module, "write_image_json", fail_write)
-    with pytest.raises(LabelFileError, match="最新标注已保存至外部 JSON"):
-        LabelFile().save(
-            str(image.with_suffix(".json")), [_shape("外部备份")], image.name,
-            16, 24, save_external_json=False,
-        )
-    data = json.loads(image.with_suffix(".json").read_text(encoding="utf-8"))
+    label_file = LabelFile()
+    label_file.save(
+        str(external_json), [_shape("外部备份")], image.name,
+        16, 24, save_external_json=False,
+    )
+    assert label_file.filename == str(external_json)
+    assert "图片不可写" in caplog.text
+    data = json.loads(external_json.read_text(encoding="utf-8"))
     assert data["shapes"][0]["label"] == "外部备份"
 
 
-def test_missing_group_member_does_not_prevent_updating_existing_images(tmp_path):
+def test_missing_group_member_does_not_prevent_updating_existing_images(tmp_path, caplog):
     first = tmp_path / "first.png"
     last = tmp_path / "last.png"
     for image in [first, last]:
         _save_image(image)
     names = [first.name, "missing.png", last.name]
-    with pytest.raises(LabelFileError, match="missing.png"):
-        _save_label(
-            LabelFile(), first, label="最新标注", other_data={"img_name_list": names}
-        )
+    _save_label(
+        LabelFile(), first, label="最新标注", other_data={"img_name_list": names}
+    )
     for image in [first, last]:
         data = read_image_json(image)
         assert data["imagePath"] == image.name
         assert data["shapes"][0]["label"] == "最新标注"
     assert json.loads(first.with_suffix(".json").read_text(encoding="utf-8"))["shapes"][0]["label"] == "最新标注"
+    assert "missing.png" in caplog.text
 
 
 def test_unsupported_group_member_keeps_supported_images_current(tmp_path):
@@ -725,10 +732,10 @@ def test_external_json_failure_keeps_successful_embedded_updates(tmp_path, monke
     assert read_image_json(image)["shapes"][0]["label"] == "最新标注"
 
 
-def test_auto_save_failure_preserves_dirty_edits_and_saves_backup(
+def test_embedded_save_failure_falls_back_to_external_json_without_error_dialog(
     tmp_path, monkeypatch, caplog
 ):
-    """保存失败保留编辑，日志包含原始写入异常。"""
+    """图片内嵌写入失败时静默保存外部 JSON，不弹窗报错并记录完整日志。"""
     from types import SimpleNamespace
     from qtpy import QtCore
     from labelme.dlcv import label_file as module
@@ -746,25 +753,68 @@ def test_auto_save_failure_preserves_dirty_edits_and_saves_backup(
     window.imageData = None
     window.image = SimpleNamespace(height=lambda: 16, width=lambda: 24)
     window.otherData = {}
-    original_label_file = LabelFile(str(image))
-    window.labelFile = original_label_file
+    checked_states = []
+    item = SimpleNamespace(setCheckState=checked_states.append)
+    window.fileListWidget = SimpleNamespace(findItems=lambda *args: [item])
+    window.labelFile = LabelFile(str(image))
+
     def fail_write(*args, **kwargs):
         raise OSError("图片内写入失败")
+
     monkeypatch.setattr(module, "write_image_json", fail_write)
 
-    assert MainWindow.saveLabels(window, str(external_json)) is False
-    assert window.dirty is True
-    assert window.labelFile is original_label_file
-    assert errors and "最新标注已保存至外部 JSON" in errors[0][1]
-    assert "保存标注失败" in caplog.text
+    assert MainWindow.saveLabels(window, str(external_json)) is True
+    assert window.dirty is False
+    assert not errors
+    assert window.labelFile.filename == str(external_json)
+    assert checked_states == [QtCore.Qt.Checked]
+    assert "图片内嵌标注写入失败" in caplog.text
+    assert "图片内写入失败" in caplog.text
     assert "Traceback" in caplog.text
     assert str(external_json) in caplog.text
     assert json.loads(external_json.read_text(encoding="utf-8"))["flags"] == {"最新标记": True}
 
 
+def test_external_json_save_failure_preserves_dirty_edits_and_shows_error(
+    tmp_path, monkeypatch, caplog
+):
+    """外部 JSON 本身保存失败时仍保留未保存状态并弹窗提示。"""
+    from types import SimpleNamespace
+    from qtpy import QtCore
+    from labelme.dlcv import label_file as module
+    from labelme.dlcv.app import MainWindow
 
-def test_real_readonly_jpeg_failure_writes_complete_traceback(tmp_path):
-    """真实只读 JPG 保存失败，文件日志必须追溯到最初的图片写入调用。"""
+    image = tmp_path / "sample.png"
+    external_json = image.with_suffix(".json")
+    _save_image(image)
+    _save_label(LabelFile(), image, label="旧标注")
+    window, errors = _empty_save_window(image, external_json, [image.name])
+    flag = SimpleNamespace(text=lambda: "最新标记", checkState=lambda: QtCore.Qt.Checked)
+    window.flag_widget = SimpleNamespace(count=lambda: 1, item=lambda index: flag)
+    window._config = {"store_data": False}
+    window.imagePath = str(image)
+    window.imageData = None
+    window.image = SimpleNamespace(height=lambda: 16, width=lambda: 24)
+    window.otherData = {}
+    original_label_file = LabelFile(str(image))
+    window.labelFile = original_label_file
+
+    def fail_external_write(*args, **kwargs):
+        raise OSError("外部 JSON 写入失败")
+
+    monkeypatch.setattr(module, "write_json_annotation", fail_external_write)
+
+    assert MainWindow.saveLabels(window, str(external_json)) is False
+    assert window.dirty is True
+    assert window.labelFile is original_label_file
+    assert errors and "外部 JSON 写入失败" in errors[0][1]
+    assert "保存标注失败" in caplog.text
+    assert "Traceback" in caplog.text
+    assert str(external_json) in caplog.text
+
+
+def test_real_readonly_jpeg_falls_back_to_external_json_and_logs_traceback(tmp_path):
+    """真实只读 JPG 静默回退到外部 JSON，不弹窗且文件日志保留原始写入堆栈。"""
     import logging
     import os
     import stat
@@ -787,6 +837,7 @@ def test_real_readonly_jpeg_failure_writes_complete_traceback(tmp_path):
     window.imagePath = str(image)
     window.imageData = None
     window.image = SimpleNamespace(height=lambda: 16, width=lambda: 24)
+    window.fileListWidget = SimpleNamespace(findItems=lambda *args: [])
     window.dirty = True
     window.labelFile = None
     handler = next(h for h in logger.handlers if isinstance(h, logging.FileHandler))
@@ -794,17 +845,59 @@ def test_real_readonly_jpeg_failure_writes_complete_traceback(tmp_path):
     offset = log_path.stat().st_size
     image.chmod(stat.S_IREAD)
     try:
-        assert MainWindow.saveLabels(window, str(external_json)) is False
-        assert window.dirty is True and errors
+        assert MainWindow.saveLabels(window, str(external_json)) is True
+        assert window.dirty is False and not errors
+        assert window.labelFile.filename == str(external_json)
         assert image.read_bytes() == original
+        assert json.loads(external_json.read_text(encoding="utf-8"))["flags"] == {"最新标记": True}
     finally:
         image.chmod(original_mode)
     handler.flush()
     text = log_path.read_bytes()[offset:].decode("utf-8")
-    assert "保存标注失败" in text and "Traceback (most recent call last)" in text
+    assert "图片内嵌标注写入失败" in text and "Traceback (most recent call last)" in text
     assert "PermissionError" in text and "image_json.py" in text
     assert "_write_image_buffer" in text and str(image) in text
-    assert "line " in text and "The above exception was the direct cause" in text
+    assert "line " in text
+
+
+def test_corrupt_tiff_ifd_bmp_falls_back_to_external_json_and_clears_cleanly(
+    tmp_path, caplog
+):
+    """容器结构异常的图片（如损坏 TIFF IFD）保存与清空均静默使用外部 JSON，不弹窗。"""
+    from types import SimpleNamespace
+    from qtpy import QtCore
+    from labelme.dlcv.app import MainWindow
+
+    image = tmp_path / "gray_52.bmp"
+    external_json = image.with_suffix(".json")
+    raw_bytes = b"II*\x00\xff\xff\xff\x7f"
+    image.write_bytes(raw_bytes)
+    with pytest.raises(ImageJsonError, match="TIFF IFD 偏移超出文件大小"):
+        write_image_json(image, {"shapes": []})
+
+    window, errors = _empty_save_window(image, external_json, [image.name])
+    flag = SimpleNamespace(text=lambda: "凹凸", checkState=lambda: QtCore.Qt.Checked)
+    window.flag_widget = SimpleNamespace(count=lambda: 1, item=lambda index: flag)
+    window._config = {"store_data": False}
+    window.imagePath = str(image)
+    window.imageData = None
+    window.image = SimpleNamespace(height=lambda: 16, width=lambda: 24)
+    window.fileListWidget = SimpleNamespace(findItems=lambda *args: [])
+
+    assert MainWindow.saveLabels(window, str(external_json)) is True
+    assert window.dirty is False
+    assert not errors
+    assert window.labelFile.filename == str(external_json)
+    assert image.read_bytes() == raw_bytes
+    assert json.loads(external_json.read_text(encoding="utf-8"))["flags"] == {"凹凸": True}
+    assert "TIFF IFD 偏移超出文件大小" in caplog.text
+
+    window.flag_widget = SimpleNamespace(count=lambda: 0)
+    assert MainWindow.saveLabels(window, str(external_json)) is True
+    assert window.dirty is False
+    assert not errors
+    assert not external_json.exists()
+    assert image.read_bytes() == raw_bytes
 
 
 def _folder_count_text(folder):

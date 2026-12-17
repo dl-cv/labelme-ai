@@ -24,7 +24,7 @@ def main():
     )
     parser.add_argument(
         "--screenshot-readonly-save", action="store_true",
-        help="在临时只读图片上验证失败与编辑保留（需要 --screenshot-output）",
+        help="在临时只读图片上验证静默回退外部 JSON 保存（需要 --screenshot-output）",
     )
     parser.add_argument(
         "--screenshot-native", action="store_true",
@@ -343,21 +343,24 @@ def render_screenshots(filename, output_dir, clear_group=False, *, readonly_save
             if readonly_save:
                 from dlcv_core.image_json import read_image_json
                 before = copied.read_bytes()
+                external_json = copied.with_suffix(".json")
                 win.setClean()
                 win.importDirImages(str(image_dir), load=False)
                 win.loadFile(str(copied))
                 win._update_item(
                     item=win.labelList.findItemByShape(win.canvas.shapes[0]),
-                    text="未保存验证", flags=None, group_id=None, description=None,
+                    text="只读回退验证", flags=None, group_id=None, description=None,
                 )
                 errors = []
-                # 非交互检查保留失败信息，不等待弹窗输入。
+                # 非交互检查记录是否触发错误弹窗。
                 win.errorMessage = lambda title, message: errors.append(str(message))
                 save_result = win.saveFile()
+                external_data = json.loads(external_json.read_text(encoding="utf-8"))
                 result = {
                     "window_title": win.windowTitle(),
                     "save_returned": save_result,
                     "edited_label": win.canvas.shapes[0].label,
+                    "external_saved_label": external_data["shapes"][0]["label"],
                     "image_unchanged": copied.read_bytes() == before,
                     "image_readonly": not bool(copied.stat().st_mode & stat.S_IWRITE),
                     "embedded_annotation": read_image_json(copied),
@@ -365,15 +368,16 @@ def render_screenshots(filename, output_dir, clear_group=False, *, readonly_save
                     "errors": errors,
                 }
                 result["success"] = all((
-                    not save_result, win.dirty, bool(errors),
-                    result["edited_label"] == "未保存验证",
+                    bool(save_result), not win.dirty, not errors,
+                    result["edited_label"] == "只读回退验证",
+                    result["external_saved_label"] == "只读回退验证",
                     result["image_unchanged"], result["image_readonly"],
                     result["embedded_annotation"] is None,
                 ))
                 (output_dir / "只读保存验证.json").write_text(
                     json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
                 if not result["success"]:
-                    raise RuntimeError("只读保存失败处理检查未通过")
+                    raise RuntimeError("只读图片回退外部 JSON 保存检查未通过")
                 app.processEvents()
 
             if clear_group:
