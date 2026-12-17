@@ -509,10 +509,10 @@ def test_main_window_annotation_filter_and_clear(annotation_window):
     assert window.canvas.shapes == []
 
 
-def test_main_window_readonly_save_keeps_edits(
+def test_main_window_readonly_save_falls_back_to_external_json(
     annotation_window, monkeypatch
 ):
-    """图片实际只读时保留当前编辑，恢复写权限后可继续保存。"""
+    """图片实际只读时静默回退至外部 JSON，不弹窗报错，恢复写权限后仍可写入图片。"""
     import stat
 
     from dlcv_core.image_json import read_image_json
@@ -531,10 +531,11 @@ def test_main_window_readonly_save_keeps_edits(
         image_path.chmod(stat.S_IREAD)
         window.saveFile()
         _process_events(app)
-        assert errors
-        assert window.dirty
-        assert window.actions.save.isEnabled()
+        assert not errors
+        assert not window.dirty
+        assert not window.actions.save.isEnabled()
         assert window.filename == str(image_path)
+        assert window.labelFile.filename == str(external_json_path)
         assert window.canvas.shapes[0].label == "未保存的编辑"
         assert image_path.read_bytes() == before
         assert (
@@ -628,12 +629,12 @@ def test_main_window_manual_save_keeps_custom_external_json(annotation_window):
 def test_main_window_failed_save_prevents_switch_and_close(
     annotation_window, monkeypatch, operation
 ):
-    """实际只读图片保存失败后，不切图、不退出且保留完整编辑。"""
+    """外部标注 JSON 只读导致保存失败后，不切图、不退出且保留完整编辑。"""
     import stat
 
     from dlcv_core.image_json import read_image_json
 
-    app, window, image_path, _, other_path = annotation_window
+    app, window, image_path, external_json_path, other_path = annotation_window
     errors = []
     monkeypatch.setattr(
         window, "errorMessage", lambda title, text: errors.append((title, text))
@@ -655,10 +656,17 @@ def test_main_window_failed_save_prevents_switch_and_close(
         for shape in window.canvas.shapes
     ]
     before_image = window.image.copy()
-    before_bytes = image_path.read_bytes()
-    mode = image_path.stat().st_mode
+    target_json = (
+        image_path.parent / "output.json"
+        if operation == "output_file"
+        else external_json_path
+    )
+    if operation == "output_file":
+        target_json.write_text("{}", encoding="utf-8")
+    before_json_bytes = target_json.read_bytes()
+    mode = target_json.stat().st_mode
     try:
-        image_path.chmod(stat.S_IREAD)
+        target_json.chmod(stat.S_IREAD)
         if operation == "switch":
             navigate()
         elif operation == "close":
@@ -668,7 +676,7 @@ def test_main_window_failed_save_prevents_switch_and_close(
             assert not window.close()
         elif operation == "output_file":
             window.labelFile = None
-            window.output_file = str(image_path.parent / "output.json")
+            window.output_file = str(target_json)
             assert window.saveFile() is False
         else:
             window.labelFile = None
@@ -685,20 +693,21 @@ def test_main_window_failed_save_prevents_switch_and_close(
             (shape.label, [(p.x(), p.y()) for p in shape.points])
             for shape in window.canvas.shapes
         ] == before_shapes
-        assert image_path.read_bytes() == before_bytes
+        assert target_json.read_bytes() == before_json_bytes
     finally:
-        image_path.chmod(mode)
+        target_json.chmod(mode)
 
     if operation == "cancel":
         monkeypatch.setattr(window, "saveFileDialog", lambda: str(image_path.with_suffix(".json")))
     assert window.saveFile()
     assert not window.dirty
-    saved = read_image_json(image_path)
+    saved = json.loads(target_json.read_text(encoding="utf-8"))
     assert saved["shapes"][0]["label"] == "保存失败保留编辑"
     assert [shape["points"] for shape in saved["shapes"]] == [
         [list(point) for point in points] for _, points in before_shapes
     ]
     assert (saved["imageWidth"], saved["imageHeight"]) == (1280, 720)
+    assert read_image_json(image_path)["shapes"][0]["label"] == "保存失败保留编辑"
     if operation == "switch":
         navigate()
         assert Path(window.filename).resolve() == other_path.resolve()
@@ -861,11 +870,11 @@ def test_main_window_clear_failure_keeps_both_external_json_files_and_edits(
 def test_main_window_failed_tree_selection_restores_current_and_retries(
     annotation_window, monkeypatch, path_style
 ):
-    """直接选择文件树节点，保存失败时恢复实际选择，恢复写权限后再次切图。"""
+    """直接选择文件树节点，外部 JSON 写入失败时恢复实际选择，恢复写权限后再次切图。"""
     import stat
     from dlcv_core.image_json import read_image_json
 
-    app, window, image_path, _, other_path = annotation_window
+    app, window, image_path, external_json_path, other_path = annotation_window
     tree = window.fileListWidget
     original_item = tree.findItems(str(image_path))[0]
     other_item = tree.findItems(str(other_path))[0]
@@ -891,10 +900,10 @@ def test_main_window_failed_tree_selection_restores_current_and_retries(
         for shape in window.canvas.shapes
     ]
     before_image = window.image.copy()
-    before_bytes = image_path.read_bytes()
-    mode = image_path.stat().st_mode
+    before_json_bytes = external_json_path.read_bytes()
+    mode = external_json_path.stat().st_mode
     try:
-        image_path.chmod(stat.S_IREAD)
+        external_json_path.chmod(stat.S_IREAD)
         tree.setCurrentItem(other_item)
         _process_events(app)
         assert len(questions) == 1 and len(errors) == 1
@@ -908,9 +917,9 @@ def test_main_window_failed_tree_selection_restores_current_and_retries(
             (shape.label, [(p.x(), p.y()) for p in shape.points])
             for shape in window.canvas.shapes
         ] == before_shapes
-        assert image_path.read_bytes() == before_bytes
+        assert external_json_path.read_bytes() == before_json_bytes
     finally:
-        image_path.chmod(mode)
+        external_json_path.chmod(mode)
 
     tree.setCurrentItem(other_item)
     _process_events(app)
@@ -919,14 +928,15 @@ def test_main_window_failed_tree_selection_restores_current_and_retries(
     assert tree.selectedItems() == [other_item]
     assert Path(window.filename).resolve() == other_path.resolve()
     assert window.canvas.shapes == []
-    # 既有 loadFile 在加载结束调用 setDirty；上一图是否保存由实际内嵌内容证明。
+    # 既有 loadFile 在加载结束调用 setDirty；上一图是否保存由实际文件内容证明。
     assert window.dirty
-    saved = read_image_json(image_path)
+    saved = json.loads(external_json_path.read_text(encoding="utf-8"))
     assert saved["shapes"][0]["label"] == "列表切图失败保留编辑"
     assert [shape["points"] for shape in saved["shapes"]] == [
         [list(point) for point in points] for _, points in before_shapes
     ]
     assert (saved["imageWidth"], saved["imageHeight"]) == (1280, 720)
+    assert read_image_json(image_path)["shapes"][0]["label"] == "列表切图失败保留编辑"
 
 
 def test_auto_select_shapes_after_switching_image(annotation_window):

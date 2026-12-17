@@ -114,8 +114,8 @@ def test_offscreen_capture_clears_two_image_group(tmp_path):
             assert image.getbbox() is not None
 
 
-def test_offscreen_readonly_save_keeps_failure_and_dirty_edits(tmp_path):
-    """正式主窗内嵌写入失败时保留编辑，外部备份不能改判成功。"""
+def test_offscreen_readonly_save_falls_back_to_external_json_without_error(tmp_path):
+    """正式主窗图片内嵌写入失败时静默保存外部 JSON，不弹窗报错。"""
     if os.name != "nt":
         import pytest
         pytest.skip("使用 Windows 只读文件属性")
@@ -134,10 +134,11 @@ def test_offscreen_readonly_save_keeps_failure_and_dirty_edits(tmp_path):
     report = json.loads((output / "只读保存验证.json").read_text(encoding="utf-8"))
     assert report["success"] is True
     assert report["window_title"].startswith("智能标注 - ")
-    assert report["save_returned"] is False
-    assert report["edited_label"] == "未保存验证"
+    assert report["save_returned"] is True
+    assert report["edited_label"] == "只读回退验证"
+    assert report["external_saved_label"] == "只读回退验证"
     assert report["embedded_annotation"] is None
     assert report["image_unchanged"] and report["image_readonly"]
-    assert report["dirty"] is True
-    assert report["errors"] and "Permission denied" in report["errors"][0]
+    assert report["dirty"] is False
+    assert not report["errors"]
     assert sample.read_bytes() == original

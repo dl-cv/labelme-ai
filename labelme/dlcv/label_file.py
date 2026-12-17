@@ -9,6 +9,7 @@ from pathlib import Path
 from labelme import __version__
 from labelme.label_file import *
 
+from dlcv_core.image_json import ImageJsonError
 from dlcv_core.image_json import SUPPORTED_IMAGE_EXTENSIONS
 from dlcv_core.image_json import UnsupportedImageFormatError
 from dlcv_core.image_json import has_image_json
@@ -164,7 +165,7 @@ def remove_image_annotations(image_paths, json_annotation_path, default_json_ann
                 continue
             try:
                 embedded = has_image_json(image_path)
-            except UnsupportedImageFormatError:
+            except ImageJsonError:
                 continue
             if embedded:
                 originals[image_path] = BytesIO(image_path.read_bytes())
@@ -482,32 +483,35 @@ class LabelFile(LabelFile):
         try:
             primary_image = Path(os.path.abspath(json_annotation_path.parent / imagePath))
             image_paths = collect_image_paths(primary_image, otherData)
-            saved_paths, _, failures = write_embedded_group(
+            saved_paths, _, embedded_failures = write_embedded_group(
                 image_paths, data, primary_image
             )
             # 旧调用仍可传入保存开关，但外部 JSON 始终更新。
-            backup_saved = False
+            external_error = None
             try:
                 write_json_annotation(json_annotation_path, data)
-                backup_saved = True
             except Exception as exc:
-                failures.append((json_annotation_path, exc))
-            if failures:
+                external_error = exc
+            if external_error is not None:
+                failures = [*embedded_failures, (json_annotation_path, external_error)]
                 failed_details = "; ".join(
                     f"{path}: {error}" for path, error in failures
                 )
-                backup_message = (
-                    f"最新标注已保存至外部 JSON：{json_annotation_path}。"
-                    if backup_saved else "外部 JSON 备份未完成。"
-                )
                 raise LabelFileError(
                     f"标注保存未全部完成，已更新 {len(saved_paths)} 张图片。"
-                    f"{backup_message}失败文件：{failed_details}"
-                ) from failures[0][1]
+                    f"外部 JSON 备份未完成。失败文件：{failed_details}"
+                ) from external_error
+            for failed_path, failed_exc in embedded_failures:
+                logger.warning(
+                    f"图片内嵌标注写入失败，已改为仅保存外部 JSON：{json_annotation_path}；失败文件：{failed_path}",
+                    exc_info=(type(failed_exc), failed_exc, failed_exc.__traceback__),
+                )
             self.json_annotation_path = str(json_annotation_path)
             self.filename = str(
                 primary_image if primary_image in saved_paths else json_annotation_path
             )
+        except LabelFileError:
+            raise
         except Exception as exc:
             raise LabelFileError(exc) from exc
 
