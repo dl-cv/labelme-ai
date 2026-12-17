@@ -684,33 +684,26 @@ class MainWindow(CopyPasteMixin, LabelItemTextMixin, MainWindow):
     # 新增设置菜单
     def _init_setting_menu(self):
         # 在菜单栏添加设置菜单选项
-        self.menus.setting = self.menu(dlcv_tr("系统设置"))
+        self.menus.setting = self.menu(dlcv_tr("系统设置(Setting)"))
 
         # region
         # 语言子菜单
-        self.menus.setting_lang = self.menus.setting.addMenu(dlcv_tr("语言"))
+        from labelme.dlcv.dlcv_translator import UI_LANGUAGE_SPECS
+
+        self.menus.setting_lang = self.menus.setting.addMenu(dlcv_tr("语言(Language)"))
         lang_group = QtWidgets.QActionGroup(self)
         lang_group.setExclusive(True)
 
-        self.actions.lang_zh = QtWidgets.QAction(
-            "简体中文 (Simplified Chinese)", self
-        )
-        self.actions.lang_zh.setCheckable(True)
-        self.actions.lang_zh.setData("zh-Hans")
-        self.actions.lang_en = QtWidgets.QAction("English", self)
-        self.actions.lang_en.setCheckable(True)
-        self.actions.lang_en.setData("en")
-
-        lang_group.addAction(self.actions.lang_zh)
-        lang_group.addAction(self.actions.lang_en)
-        self.menus.setting_lang.addAction(self.actions.lang_zh)
-        self.menus.setting_lang.addAction(self.actions.lang_en)
-
         current_lang = dlcv_tr.get_lang()
-        if current_lang == "en":
-            self.actions.lang_en.setChecked(True)
-        else:
-            self.actions.lang_zh.setChecked(True)
+        for spec in UI_LANGUAGE_SPECS:
+            action = QtWidgets.QAction(spec["label"], self)
+            action.setCheckable(True)
+            action.setData(spec["code"])
+            if current_lang == spec["code"]:
+                action.setChecked(True)
+            lang_group.addAction(action)
+            self.menus.setting_lang.addAction(action)
+            setattr(self.actions, spec["action_attr"], action)
 
         lang_group.triggered.connect(lambda act: self._on_change_language(act.data()))
         # endregion

@@ -317,6 +317,7 @@ class SettingDock(QtWidgets.QDockWidget):
         self.parameter_tree = ParameterTree(showHeader=False)
         self.parameter_tree.setObjectName("settingParameterTree")
         self.parameter_tree.setParameters(self._parameter, showTop=False)
+        self.setMinimumWidth(320)
         self._parameter.sigTreeStateChanged.connect(self._on_param_changed)
 
         # 绑定快捷键 action
