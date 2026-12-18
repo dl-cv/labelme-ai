@@ -335,6 +335,7 @@ def test_clipboard_roundtrip_with_mask(real_shape):
     shape.mask = np.eye(3, dtype=np.uint8)
     data = format_shape_for_clipboard(shape)
     restored = create_shape_from_data(data)
+    assert restored.mask.dtype == bool
     np.testing.assert_array_equal(restored.mask, shape.mask)
 
 
