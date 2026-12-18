@@ -1,8 +1,14 @@
 import json
 import os
-import tempfile
+import zlib
+
+from qtpy import QtCore
+from qtpy import QtWidgets
 
 from labelme.logger import logger
+
+SHAPE_MIME_TYPE = "application/x-dlcv-labelme-shapes"
+_ZLIB_MAGIC = b"DLCVZ1\x00"
 
 
 def copy_files_to_clipboard(file_paths):
@@ -144,81 +150,88 @@ def clear_temps():
     all_temp_files.clear()
 
 
+def _get_clipboard():
+    app = QtWidgets.QApplication.instance()
+    if app is None:
+        return None
+    return app.clipboard()
+
+
+def _encode_shapes_payload(shapes_data, source_image_path=None):
+    shapes_data_with_source = []
+    for shape_data in shapes_data:
+        shape_with_source = shape_data.copy()
+        shape_with_source["source_image_path"] = source_image_path
+        shapes_data_with_source.append(shape_with_source)
+    raw = json.dumps(
+        shapes_data_with_source,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return _ZLIB_MAGIC + zlib.compress(raw)
+
+
+def _decode_shapes_payload(payload_bytes):
+    if not payload_bytes:
+        return None
+    if payload_bytes.startswith(_ZLIB_MAGIC):
+        raw = zlib.decompress(payload_bytes[len(_ZLIB_MAGIC):])
+    else:
+        try:
+            raw = zlib.decompress(payload_bytes)
+        except zlib.error:
+            raw = payload_bytes
+    shapes_data = json.loads(raw.decode("utf-8"))
+    if not isinstance(shapes_data, list):
+        return None
+    return shapes_data
+
+
 def copy_shapes_to_clipboard(shapes_data, source_image_path=None):
     """
-    将形状数据复制到剪贴板
-    
+    将形状数据写入系统剪贴板（通过 QMimeData 自定义 MIME 类型，不写临时文件）。
+
     Args:
         shapes_data (list): 形状数据列表，每个形状是一个字典
         source_image_path (str): 源图像路径，用于判断是否在同一张图片上粘贴
     """
-    try:
-        # 为每个形状添加源图像路径信息
-        shapes_data_with_source = []
-        for shape_data in shapes_data:
-            shape_with_source = shape_data.copy()
-            shape_with_source['source_image_path'] = source_image_path
-            shapes_data_with_source.append(shape_with_source)
-        
-        # 将形状数据序列化为JSON
-        json_data = json.dumps(shapes_data_with_source, ensure_ascii=False, indent=2)
-        
-        # 创建临时文件
-        temp_dir = tempfile.gettempdir()
-        temp_path = os.path.join(temp_dir, "copied_shapes.json")
-        
-        # 写入JSON数据
-        with open(temp_path, 'w', encoding='utf-8') as temp_file:
-            temp_file.write(json_data)
-        
-        try:
-            # 使用现有的copy_file_to_clipboard函数复制临时文件
-            copy_file_to_clipboard(temp_path)
-        finally:
-            all_temp_files.append(temp_path)
-            
-    except Exception:
-        import traceback
-        traceback.print_exc()
-        raise
+    clipboard = _get_clipboard()
+    if clipboard is None:
+        raise RuntimeError("无法获取系统剪贴板: QApplication 未初始化")
+    payload = _encode_shapes_payload(shapes_data, source_image_path)
+    mime_data = QtCore.QMimeData()
+    mime_data.setData(SHAPE_MIME_TYPE, QtCore.QByteArray(payload))
+    clipboard.setMimeData(mime_data)
 
 
 def clear_copied_shapes():
-    """清除形状剪贴板临时文件，避免复制图片后 Ctrl+V 仍粘贴旧多边形。"""
-    temp_path = os.path.join(tempfile.gettempdir(), "copied_shapes.json")
-    if os.path.exists(temp_path):
-        try:
-            os.remove(temp_path)
-        except OSError:
-            pass
+    """仅当系统剪贴板当前持有形状数据时清除，避免误清 CF_HDROP 等其他剪贴板内容。"""
+    clipboard = _get_clipboard()
+    if clipboard is None:
+        return
+    mime_data = clipboard.mimeData()
+    if mime_data is not None and mime_data.hasFormat(SHAPE_MIME_TYPE):
+        clipboard.clear()
 
 
 def paste_shapes_from_clipboard():
     """
-    从剪贴板读取形状数据
-    
+    从系统剪贴板读取形状数据。
+
     Returns:
-        list: 形状数据列表，如果失败返回None
+        list: 形状数据列表，如果失败返回 None
     """
     try:
-        # 检查临时文件是否存在
-        temp_dir = tempfile.gettempdir()
-        temp_path = os.path.join(temp_dir, "copied_shapes.json")
-        
-        if not os.path.exists(temp_path):
+        clipboard = _get_clipboard()
+        if clipboard is None:
             return None
-            
-        # 读取JSON数据
-        with open(temp_path, 'r', encoding='utf-8') as temp_file:
-            content = temp_file.read()
-            shapes_data = json.loads(content)
-            
-        return shapes_data
-        
+        mime_data = clipboard.mimeData()
+        if mime_data is None or not mime_data.hasFormat(SHAPE_MIME_TYPE):
+            return None
+        payload_bytes = bytes(mime_data.data(SHAPE_MIME_TYPE))
+        return _decode_shapes_payload(payload_bytes)
     except Exception as e:
         logger.info(f"=== DEBUG: 从剪贴板读取形状数据失败: {e} ===")
-        import traceback
-        traceback.print_exc()
         return None
 
 
