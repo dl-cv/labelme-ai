@@ -7,7 +7,6 @@ from labelme.dlcv.store import STORE
 from labelme.dlcv.utils import clip_paste as clip_paste_utils
 from labelme.dlcv.utils_func import ToastPreset
 from labelme.dlcv.utils_func import notification
-from labelme.dlcv.widget.clipboard import clear_copied_shapes
 from labelme.dlcv.widget.clipboard import copy_file_to_clipboard
 from labelme.dlcv.widget.clipboard import copy_shapes_to_clipboard
 from labelme.dlcv.widget.clipboard import paste_shapes_from_clipboard
@@ -35,7 +34,6 @@ class CopyPasteMixin:
             return
         try:
             copy_file_to_clipboard(file_path)
-            clear_copied_shapes()
             notification(
                 dlcv_tr("复制成功"),
                 dlcv_tr("图像已复制"),

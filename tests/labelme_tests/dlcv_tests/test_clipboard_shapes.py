@@ -1,5 +1,6 @@
 import json
 import tempfile
+import zlib
 
 import pytest
 from qtpy import QtCore
@@ -95,7 +96,6 @@ def test_image_copy_invalidates_shapes_and_clear_preserves_urls(qapp, tmp_path):
     clipboard_mod.copy_shapes_to_clipboard([{"label": "dog"}], str(img))
     assert clipboard_mod.paste_shapes_from_clipboard() is not None
 
-    # 模拟 CopyPasteMixin.copy_image_to_clipboard() 顺序: 先写 CF_HDROP 再清形状
     if qapp.platformName() == "windows":
         clipboard_mod.copy_file_to_clipboard(str(img))
         clipboard_mod.clear_copied_shapes()
@@ -126,7 +126,15 @@ def test_paste_missing_or_foreign_mime_returns_none(qapp):
     [
         b"{not-json",
         clipboard_mod._ZLIB_MAGIC + b"corrupt-zlib-stream",
+        clipboard_mod._ZLIB_MAGIC + zlib.compress(b'[{"label":"a"}]')[:-2],
         b'{"not": "a-list"}',
+        b"[null]",
+        b'[{"label":"a","points":"bad"}]',
+        b'[{"label":"a","points":[["x",1]]}]',
+        b'[{"label":"a","points":[[true,1]]}]',
+        b'[{"label":"a","mask":[1,2]}]',
+        b'[{"label":"a","mask":[[1],[1,2]]}]',
+        b'[{"label":"a","mask":[["bad"]]}]',
         b"",
     ],
 )
@@ -134,6 +142,17 @@ def test_paste_invalid_mime_payload_returns_none(qapp, bad_payload):
     mime = QtCore.QMimeData()
     mime.setData(clipboard_mod.SHAPE_MIME_TYPE, QtCore.QByteArray(bad_payload))
     qapp.clipboard().setMimeData(mime)
+    assert clipboard_mod.paste_shapes_from_clipboard() is None
+
+
+def test_paste_rejects_oversized_compressed_or_decompressed_payload(qapp, monkeypatch):
+    monkeypatch.setattr(clipboard_mod, "MAX_CLIPBOARD_JSON_BYTES", 64)
+    big_shapes = [{"label": "a" * 200, "points": [[1.0, 2.0]]}]
+    clipboard_mod.copy_shapes_to_clipboard(big_shapes, "/img/a.png")
+    assert clipboard_mod.paste_shapes_from_clipboard() is None
+
+    monkeypatch.setattr(clipboard_mod, "MAX_CLIPBOARD_JSON_BYTES", 1024 * 1024)
+    monkeypatch.setattr(clipboard_mod, "MAX_CLIPBOARD_PAYLOAD_BYTES", 16)
     assert clipboard_mod.paste_shapes_from_clipboard() is None
 
 

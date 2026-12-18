@@ -38,7 +38,7 @@ def create_shape_from_data(shape_data):
     if mask_data is not None:
         import numpy as np
 
-        shape.mask = np.array(mask_data)
+        shape.mask = np.array(mask_data, dtype=bool)
     if shape.shape_type == "rotation":
         shape.direction = shape_data.get("direction", 0.0)
     return shape

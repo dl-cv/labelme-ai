@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import zlib
 
@@ -9,6 +10,8 @@ from labelme.logger import logger
 
 SHAPE_MIME_TYPE = "application/x-dlcv-labelme-shapes"
 _ZLIB_MAGIC = b"DLCVZ1\x00"
+MAX_CLIPBOARD_PAYLOAD_BYTES = 8 * 1024 * 1024
+MAX_CLIPBOARD_JSON_BYTES = 32 * 1024 * 1024
 
 
 def copy_files_to_clipboard(file_paths):
@@ -171,18 +174,65 @@ def _encode_shapes_payload(shapes_data, source_image_path=None):
     return _ZLIB_MAGIC + zlib.compress(raw)
 
 
+def _is_valid_number(value):
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def _is_valid_shape_item(item):
+    if not isinstance(item, dict):
+        return False
+    points = item.get("points")
+    if points is not None:
+        if not isinstance(points, list):
+            return False
+        for point in points:
+            if (
+                not isinstance(point, (list, tuple))
+                or len(point) < 2
+                or not _is_valid_number(point[0])
+                or not _is_valid_number(point[1])
+            ):
+                return False
+    mask = item.get("mask")
+    if mask is not None:
+        if not isinstance(mask, list) or not mask:
+            return False
+        row_len = None
+        for row in mask:
+            if not isinstance(row, list) or not row:
+                return False
+            if row_len is None:
+                row_len = len(row)
+            elif len(row) != row_len:
+                return False
+            if not all(isinstance(v, (bool, int, float)) for v in row):
+                return False
+    return True
+
+
 def _decode_shapes_payload(payload_bytes):
-    if not payload_bytes:
+    if not payload_bytes or len(payload_bytes) > MAX_CLIPBOARD_PAYLOAD_BYTES:
         return None
     if payload_bytes.startswith(_ZLIB_MAGIC):
-        raw = zlib.decompress(payload_bytes[len(_ZLIB_MAGIC):])
+        decompressor = zlib.decompressobj()
+        raw = decompressor.decompress(
+            payload_bytes[len(_ZLIB_MAGIC):],
+            max_length=MAX_CLIPBOARD_JSON_BYTES,
+        )
+        if decompressor.unconsumed_tail or not decompressor.eof:
+            return None
     else:
-        try:
-            raw = zlib.decompress(payload_bytes)
-        except zlib.error:
-            raw = payload_bytes
+        if len(payload_bytes) > MAX_CLIPBOARD_JSON_BYTES:
+            return None
+        raw = payload_bytes
     shapes_data = json.loads(raw.decode("utf-8"))
     if not isinstance(shapes_data, list):
+        return None
+    if not all(_is_valid_shape_item(item) for item in shapes_data):
         return None
     return shapes_data
 
